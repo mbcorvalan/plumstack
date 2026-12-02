@@ -1,0 +1,8 @@
+## Claude integration
+
+`apps/api/src/ai/` holds the server-side Claude client (`claude.ts`) and the `pnpm ai:check` script (`check.ts`, `run-check.ts`). How to extend it as a workflow or an agent: [docs/claude.md](docs/claude.md).
+
+- Only `apps/api` may import `ai/*`. `ANTHROPIC_*` variables must never be read in `apps/web` or named `NEXT_PUBLIC_*`.
+- Call `loadClaudeConfig()` when a feature runs, not at startup: the API must keep working without a key.
+- Tests use a fake `MessagesClient` or a local fake server; they must never call the real API. `pnpm ai:check` is the manual check with a real key.
+- Never log or return the key or raw SDK errors; map errors to clear messages as `check.ts` does.

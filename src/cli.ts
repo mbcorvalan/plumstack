@@ -109,6 +109,9 @@ async function main(): Promise<void> {
       "pnpm db:up",
       "pnpm db:migrate",
       "pnpm dev",
+      ...(includeClaude ? [`pnpm ai:check   ${pc.dim("# after adding ANTHROPIC_API_KEY to .env")}`] : []),
+      "",
+      `More in ${projectName}/README.md`,
     ].join("\n"),
     "Next steps",
   );

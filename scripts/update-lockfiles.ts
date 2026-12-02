@@ -32,8 +32,22 @@ try {
       withoutLockfile: true,
     });
 
+    // Start from the current lockfile (or, for a new variant, the same stack without Claude)
+    // so pnpm only resolves what changed instead of picking new versions for everything.
+    const seed = [name, lockfileFor({ ...variant, includeClaude: false })]
+      .map((file) => path.join(DEFAULT_TEMPLATES_DIR, file))
+      .find((file) => existsSync(file));
+    if (seed) await copyFile(seed, path.join(projectDir, "pnpm-lock.yaml"));
+
     // Resolve versions and write pnpm-lock.yaml without downloading packages or running scripts.
-    execSync("pnpm install --lockfile-only --ignore-scripts", { cwd: projectDir, stdio: "pipe" });
+    try {
+      execSync("pnpm install --lockfile-only --ignore-scripts", { cwd: projectDir, stdio: "pipe" });
+    } catch (error) {
+      const { stdout, stderr } = error as { stdout?: Buffer; stderr?: Buffer };
+      console.error(`✖ ${name}: pnpm install failed\n${stdout ?? ""}${stderr ?? ""}`);
+      process.exitCode = 1;
+      break;
+    }
 
     await copyFile(path.join(projectDir, "pnpm-lock.yaml"), path.join(DEFAULT_TEMPLATES_DIR, name));
     console.log(`✔ ${name}`);

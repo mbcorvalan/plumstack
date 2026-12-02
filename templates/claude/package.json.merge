@@ -1,0 +1,5 @@
+{
+  "scripts": {
+    "ai:check": "pnpm --filter @app/api ai:check"
+  }
+}

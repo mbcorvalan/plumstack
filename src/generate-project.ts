@@ -3,10 +3,12 @@ import { copyFile, mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile } fr
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import {
+  APPEND_SUFFIX,
   DEFAULT_TEMPLATES_DIR,
   fragmentsFor,
   lockfileFor,
-  PROJECT_NAME_PLACEHOLDER,
+  MERGE_SUFFIX,
+  placeholdersFor,
   RENAMED_FILES,
   type ProjectOptions,
 } from "./templates.ts";
@@ -52,7 +54,7 @@ export async function generateProject(options: GenerateOptions): Promise<{ proje
     for (const fragment of fragmentsFor(options)) {
       const fragmentDir = path.join(templatesDir, fragment);
       if (!existsSync(fragmentDir)) throw new Error(`Template fragment not found: ${fragment}`);
-      await copyTemplate(fragmentDir, stagingDir, options.projectName);
+      await copyTemplate(fragmentDir, stagingDir, placeholdersFor(options.projectName, options));
     }
 
     if (!options.withoutLockfile) {
@@ -70,25 +72,93 @@ export async function generateProject(options: GenerateOptions): Promise<{ proje
   }
 }
 
-/** Recursively copies a template fragment, renaming files and replacing placeholders. */
-async function copyTemplate(sourceDir: string, targetDir: string, projectName: string): Promise<void> {
+export class TemplateError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "TemplateError";
+  }
+}
+
+/**
+ * Recursively copies a template fragment into the project: renames files, replaces
+ * placeholders, and applies `.merge` / `.append` files to what earlier fragments wrote.
+ */
+async function copyTemplate(
+  sourceDir: string,
+  targetDir: string,
+  placeholders: Record<string, string>,
+  projectRoot = targetDir,
+): Promise<void> {
   await mkdir(targetDir, { recursive: true });
 
   for (const entry of await readdir(sourceDir, { withFileTypes: true })) {
     const source = path.join(sourceDir, entry.name);
-    const target = path.join(targetDir, RENAMED_FILES[entry.name] ?? entry.name);
+    const name = RENAMED_FILES[entry.name] ?? entry.name;
 
     if (entry.isDirectory()) {
-      await copyTemplate(source, target, projectName);
-    } else if (entry.isFile()) {
-      const content = await readFile(source);
-      // Binary files (images, icons) contain zero bytes: copy them untouched.
-      const output = content.includes(0)
-        ? content
-        : content.toString("utf8").replaceAll(PROJECT_NAME_PLACEHOLDER, projectName);
-      await writeFile(target, output);
+      await copyTemplate(source, path.join(targetDir, name), placeholders, projectRoot);
+      continue;
+    }
+    if (!entry.isFile()) continue;
+
+    const content = await readFile(source);
+    // Binary files (images, icons) contain zero bytes: copy them untouched.
+    if (content.includes(0)) {
+      await writeNew(path.join(targetDir, name), content, projectRoot);
+      continue;
+    }
+
+    let text = content.toString("utf8");
+    for (const [placeholder, value] of Object.entries(placeholders)) {
+      text = text.replaceAll(placeholder, value);
+    }
+
+    if (name.endsWith(MERGE_SUFFIX)) {
+      const target = path.join(targetDir, name.slice(0, -MERGE_SUFFIX.length));
+      const current = await readExisting(target, projectRoot);
+      const merged = deepMerge(JSON.parse(current), JSON.parse(text));
+      await writeFile(target, `${JSON.stringify(merged, null, 2)}\n`);
+    } else if (name.endsWith(APPEND_SUFFIX)) {
+      const target = path.join(targetDir, name.slice(0, -APPEND_SUFFIX.length));
+      const current = await readExisting(target, projectRoot);
+      const separator = current.endsWith("\n") ? "\n" : "\n\n";
+      await writeFile(target, current + separator + text);
+    } else {
+      await writeNew(path.join(targetDir, name), text, projectRoot);
     }
   }
+}
+
+const relative = (file: string, root: string) => path.relative(root, file).split(path.sep).join("/");
+
+/** Writes a file that no earlier fragment created (two fragments owning one file is a bug). */
+async function writeNew(file: string, content: string | Buffer, projectRoot: string): Promise<void> {
+  if (existsSync(file)) {
+    throw new TemplateError(`Template conflict: ${relative(file, projectRoot)} is provided by two fragments`);
+  }
+  await writeFile(file, content);
+}
+
+/** Reads the file a `.merge` / `.append` file extends; it must come from an earlier fragment. */
+async function readExisting(file: string, projectRoot: string): Promise<string> {
+  if (!existsSync(file)) {
+    throw new TemplateError(`Template error: nothing to extend at ${relative(file, projectRoot)}`);
+  }
+  return readFile(file, "utf8");
+}
+
+type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
+const isObject = (value: Json): value is { [key: string]: Json } =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+/** Merges `extra` into `base`: nested objects merge key by key, anything else is replaced. */
+export function deepMerge(base: Json, extra: Json): Json {
+  if (!isObject(base) || !isObject(extra)) return extra;
+  const result = { ...base };
+  for (const [key, value] of Object.entries(extra)) {
+    result[key] = key in result ? deepMerge(result[key] as Json, value) : value;
+  }
+  return result;
 }
 
 /** Moves the staging folder into place without ever overwriting an existing project. */

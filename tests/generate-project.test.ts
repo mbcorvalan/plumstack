@@ -3,8 +3,18 @@ import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promis
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { DestinationExistsError, generateProject } from "../src/generate-project.ts";
-import { DEFAULT_TEMPLATES_DIR, PROJECT_NAME_PLACEHOLDER, type Stack } from "../src/templates.ts";
+import { deepMerge, DestinationExistsError, generateProject } from "../src/generate-project.ts";
+import {
+  allVariants,
+  API_FRAMEWORK_PLACEHOLDER,
+  APPEND_SUFFIX,
+  DEFAULT_TEMPLATES_DIR,
+  lockfileFor,
+  MERGE_SUFFIX,
+  PROJECT_NAME_PLACEHOLDER,
+  STACK_NAMES,
+  type Stack,
+} from "../src/templates.ts";
 
 let parentDir: string;
 
@@ -25,45 +35,165 @@ async function listFiles(dir: string): Promise<string[]> {
     .sort();
 }
 
-const generate = (stack: Stack, projectName = "my-app") =>
-  generateProject({ projectName, stack, includeClaude: false, parentDir });
+const generate = (stack: Stack, projectName = "my-app", includeClaude = false) =>
+  generateProject({ projectName, stack, includeClaude, parentDir });
 
-describe.each(["fastify", "express"] as const)("%s project", (stack) => {
+const readJson = async (file: string) => JSON.parse(await readFile(file, "utf8"));
+
+describe.each(allVariants())("$stack project, Claude: $includeClaude", ({ stack, includeClaude }) => {
+  const generateVariant = (projectName = "my-app") => generate(stack, projectName, includeClaude);
+
   it("generates the expected files", async () => {
-    const { projectDir } = await generate(stack);
+    const { projectDir } = await generateVariant();
 
     // The snapshot is the reviewed list of files each variant must contain.
     expect(await listFiles(projectDir)).toMatchSnapshot();
   });
 
-  it("replaces every placeholder with the project name", async () => {
-    const { projectDir } = await generate(stack, "shop-api");
+  it("replaces every placeholder", async () => {
+    const { projectDir } = await generateVariant("shop-api");
 
-    const pkg = JSON.parse(await readFile(path.join(projectDir, "package.json"), "utf8"));
+    const pkg = await readJson(path.join(projectDir, "package.json"));
     expect(pkg.name).toBe("shop-api");
     expect(await readFile(path.join(projectDir, "compose.yaml"), "utf8")).toMatch(/^name: shop-api$/m);
+    expect(await readFile(path.join(projectDir, "README.md"), "utf8")).toMatch(/^# shop-api$/m);
 
     for (const file of await listFiles(projectDir)) {
       const content = await readFile(path.join(projectDir, file));
-      expect(content.includes(PROJECT_NAME_PLACEHOLDER), file).toBe(false);
+      for (const placeholder of [PROJECT_NAME_PLACEHOLDER, API_FRAMEWORK_PLACEHOLDER]) {
+        expect(content.includes(placeholder), `${placeholder} in ${file}`).toBe(false);
+      }
     }
   });
 
   it("uses the API implementation of the chosen stack", async () => {
-    const { projectDir } = await generate(stack);
-    const apiPkg = JSON.parse(await readFile(path.join(projectDir, "apps/api/package.json"), "utf8"));
+    const { projectDir } = await generateVariant();
+    const apiPkg = await readJson(path.join(projectDir, "apps/api/package.json"));
+    const other = stack === "fastify" ? "express" : "fastify";
 
     expect(apiPkg.name).toBe("@app/api");
     expect(Object.keys(apiPkg.dependencies)).toContain(stack);
-    expect(Object.keys(apiPkg.dependencies)).not.toContain(stack === "fastify" ? "express" : "fastify");
+    expect(Object.keys(apiPkg.dependencies)).not.toContain(other);
+    for (const doc of ["README.md", "AGENTS.md"]) {
+      const text = await readFile(path.join(projectDir, doc), "utf8");
+      expect(text, doc).toContain(STACK_NAMES[stack]);
+      expect(text, doc).not.toContain(STACK_NAMES[other]);
+    }
+  });
+
+  it("includes the Claude integration only when chosen", async () => {
+    const { projectDir } = await generateVariant();
+    const rootPkg = await readJson(path.join(projectDir, "package.json"));
+    const apiPkg = await readJson(path.join(projectDir, "apps/api/package.json"));
+    const envExample = await readFile(path.join(projectDir, ".env.example"), "utf8");
+    const readme = await readFile(path.join(projectDir, "README.md"), "utf8");
+    const files = await listFiles(projectDir);
+
+    expect("ai:check" in rootPkg.scripts).toBe(includeClaude);
+    expect("ai:check" in apiPkg.scripts).toBe(includeClaude);
+    expect("@anthropic-ai/sdk" in apiPkg.dependencies).toBe(includeClaude);
+    expect(envExample.includes("ANTHROPIC_API_KEY=")).toBe(includeClaude);
+    expect(readme.includes("## Claude integration")).toBe(includeClaude);
+    expect(files.includes("docs/claude.md")).toBe(includeClaude);
+    expect(files.some((file) => file.endsWith(MERGE_SUFFIX) || file.endsWith(APPEND_SUFFIX))).toBe(false);
+    // Merged files keep everything the base provided.
+    expect(rootPkg.scripts.dev).toBeDefined();
+    expect(envExample).toContain("DATABASE_URL=");
+  });
+
+  it("never mentions the Anthropic key in the web app", async () => {
+    const { projectDir } = await generateVariant();
+
+    for (const file of (await listFiles(projectDir)).filter((f) => f.startsWith("apps/web/"))) {
+      const text = await readFile(path.join(projectDir, file), "utf8");
+      expect(/ANTHROPIC|anthropic-ai/.test(text), file).toBe(false);
+    }
+  });
+
+  it("documents only commands that exist", async () => {
+    const { projectDir } = await generateVariant();
+    const { scripts } = await readJson(path.join(projectDir, "package.json"));
+
+    for (const doc of ["README.md", "AGENTS.md", "CLAUDE.md"]) {
+      const text = await readFile(path.join(projectDir, doc), "utf8");
+      // Commands in inline code (`pnpm x`), at the start of a code line, or chained with &&.
+      for (const [, command] of text.matchAll(/(?:^|`|&& )pnpm ([a-z][\w:-]*)/gm)) {
+        const builtIn = ["install", "add", "exec"].includes(command!);
+        expect(builtIn || command! in scripts, `pnpm ${command} in ${doc}`).toBe(true);
+      }
+    }
   });
 
   it("includes the lockfile of its variant", async () => {
-    const { projectDir } = await generate(stack);
+    const { projectDir } = await generateVariant();
     const lockfile = await readFile(path.join(projectDir, "pnpm-lock.yaml"), "utf8");
-    const expected = await readFile(path.join(DEFAULT_TEMPLATES_DIR, `lockfiles/${stack}.yaml`), "utf8");
+    const expected = await readFile(path.join(DEFAULT_TEMPLATES_DIR, lockfileFor({ stack, includeClaude })), "utf8");
 
     expect(lockfile).toBe(expected);
+  });
+});
+
+describe("fragment merging", () => {
+  /** Builds a tiny templates folder (base + api-fastify + claude) with the given files. */
+  async function fakeTemplates(files: Record<string, string>) {
+    const dir = path.join(parentDir, "templates");
+    for (const fragment of ["base", "api-fastify", "claude"]) {
+      await mkdir(path.join(dir, fragment), { recursive: true });
+    }
+    for (const [file, content] of Object.entries(files)) {
+      await mkdir(path.dirname(path.join(dir, file)), { recursive: true });
+      await writeFile(path.join(dir, file), content);
+    }
+    return dir;
+  }
+
+  const generateFrom = (templatesDir: string) =>
+    generateProject({
+      projectName: "my-app",
+      stack: "fastify",
+      includeClaude: true,
+      parentDir,
+      templatesDir,
+      withoutLockfile: true,
+    });
+
+  it("deep-merges .merge files into JSON and appends .append files", async () => {
+    const templatesDir = await fakeTemplates({
+      "base/package.json": JSON.stringify({ name: "__PROJECT_NAME__", scripts: { dev: "a" }, private: true }),
+      "base/.env.example": "A=1\n",
+      "claude/package.json.merge": JSON.stringify({ scripts: { "ai:check": "b" } }),
+      "claude/.env.example.append": "B=2\n",
+    });
+
+    const { projectDir } = await generateFrom(templatesDir);
+
+    expect(await readJson(path.join(projectDir, "package.json"))).toEqual({
+      name: "my-app",
+      scripts: { dev: "a", "ai:check": "b" },
+      private: true,
+    });
+    expect(await readFile(path.join(projectDir, ".env.example"), "utf8")).toBe("A=1\n\nB=2\n");
+    expect(await listFiles(projectDir)).toEqual([".env.example", "package.json"]);
+  });
+
+  it("refuses a file provided by two fragments, leaving nothing behind", async () => {
+    const templatesDir = await fakeTemplates({ "base/a.txt": "1", "claude/a.txt": "2" });
+
+    await expect(generateFrom(templatesDir)).rejects.toThrow("Template conflict: a.txt is provided by two fragments");
+    expect(await readdir(parentDir)).toEqual(["templates"]);
+  });
+
+  it("refuses to extend a file no earlier fragment created", async () => {
+    const templatesDir = await fakeTemplates({ "claude/docs/x.md.append": "text" });
+
+    await expect(generateFrom(templatesDir)).rejects.toThrow("nothing to extend at docs/x.md");
+  });
+
+  it("merges nested objects and replaces everything else", () => {
+    expect(deepMerge({ a: { b: 1, c: [1] }, d: 1 }, { a: { c: [2], e: 3 }, d: "x" })).toEqual({
+      a: { b: 1, c: [2], e: 3 },
+      d: "x",
+    });
   });
 });
 

@@ -1,0 +1,125 @@
+# __PROJECT_NAME__
+
+A full-stack contacts app: **Next.js** web app, **__API_FRAMEWORK__** API and **PostgreSQL**, in a pnpm monorepo.
+Generated with [create-plumstack](https://www.npmjs.com/package/create-plumstack).
+
+- [Requirements](#requirements)
+- [Quick start](#quick-start)
+- [Try the flow](#try-the-flow)
+- [Commands](#commands)
+- [Environment variables](#environment-variables)
+- [Project structure](#project-structure)
+- [Extending the project](#extending-the-project)
+- [Troubleshooting](#troubleshooting)
+
+## Requirements
+
+| Tool | Version | Check |
+| --- | --- | --- |
+| Node.js | 24 (see `.nvmrc`) | `node --version` |
+| pnpm | 10 (pinned in `package.json`, enable with `corepack enable pnpm`) | `pnpm --version` |
+| Docker | Docker Desktop or Docker Engine with Compose v2 | `docker compose version` |
+
+## Quick start
+
+```bash
+cp .env.example .env               # PowerShell: Copy-Item .env.example .env
+pnpm install --frozen-lockfile
+pnpm db:up                         # start PostgreSQL and wait until it's healthy
+pnpm db:migrate                    # create the tables
+pnpm dev                           # web on http://localhost:3000, API on http://127.0.0.1:4000
+```
+
+## Try the flow
+
+1. Open http://localhost:3000. The status row shows **API** and **PostgreSQL** as Connected or Offline.
+2. Add a contact. It appears at the top of the list and is still there after a reload.
+3. Add the same email again: the form shows "A contact with this email already exists" (HTTP 409).
+
+The same thing from a terminal (the web app forwards `/api/*` to the API):
+
+```bash
+curl http://localhost:3000/api/health
+curl -X POST http://localhost:3000/api/contacts -H "content-type: application/json" \
+  -d '{"name":"Ada Lovelace","email":"ada@example.com"}'
+curl http://localhost:3000/api/contacts
+```
+
+| Route | Result |
+| --- | --- |
+| `GET /api/health` | 200 when the API can query PostgreSQL, 503 when the database is down |
+| `GET /api/contacts` | 200 with `{ "contacts": [...] }`, newest first |
+| `POST /api/contacts` | 201 with the contact, 400 for invalid input, 409 if the email exists |
+
+## Commands
+
+Run them from the project root.
+
+| Command | What it does |
+| --- | --- |
+| `pnpm dev` | Web and API in watch mode |
+| `pnpm build` / `pnpm start` | Production build, then run it |
+| `pnpm typecheck` | TypeScript in every package |
+| `pnpm lint` | ESLint (web app) |
+| `pnpm test` | Unit and integration tests (Vitest, uses the `app_test` database) |
+| `pnpm test:e2e` | Browser tests (Playwright, on ports 3200/4200 against `app_test`) |
+| `pnpm check` | typecheck + lint + test + build: run it before every commit |
+| `pnpm db:up` / `pnpm db:down` | Start / stop PostgreSQL (data is kept in a Docker volume) |
+| `pnpm db:logs` | Follow the PostgreSQL logs |
+| `pnpm db:migrate` | Apply pending migrations |
+| `pnpm db:migrate:dev` | Create a migration after editing `schema.prisma` |
+| `pnpm db:studio` | Browse the data in Prisma Studio |
+
+Before the first `pnpm test:e2e`, install the browser once: `pnpm --filter @app/web exec playwright install chromium`.
+
+## Environment variables
+
+All of them live in `.env` at the project root (ignored by Git). The API, Next.js and Prisma load it explicitly, so commands work from any folder.
+
+| Variable | Default | Used by |
+| --- | --- | --- |
+| `POSTGRES_USER` / `POSTGRES_PASSWORD` / `POSTGRES_DB` | `app` | Docker Compose (local database only) |
+| `POSTGRES_PORT` | `5432` | Port published on `127.0.0.1` |
+| `DATABASE_URL` | `postgresql://app:app@localhost:5432/app` | API and Prisma |
+| `TEST_DATABASE_URL` | `.../app_test` | Tests (never your dev data) |
+| `API_HOST` / `API_PORT` | `127.0.0.1` / `4000` | API server |
+| `API_INTERNAL_URL` | `http://127.0.0.1:4000` | Next.js server, to forward `/api/*` (never sent to the browser) |
+
+If you change `POSTGRES_PORT` or the credentials, update `DATABASE_URL` and `TEST_DATABASE_URL` to match.
+
+## Project structure
+
+```text
+apps/
+  web/            Next.js: contacts screen and the /api/* proxy to the API
+  api/            __API_FRAMEWORK__: HTTP routes (thin adapter over @app/api-core)
+packages/
+  api-core/       Route handlers, body parsing, config and the shared HTTP test suite
+  contracts/      Zod schemas and types shared by the web app and the API
+  database/       Prisma schema, migrations and contact operations
+docker/           PostgreSQL init script (creates the app_test database)
+compose.yaml      Local PostgreSQL
+```
+
+Request path: browser → Next.js (`/api/*`, same origin) → API → `@app/api-core` (validation with Zod) → `@app/database` (Prisma) → PostgreSQL.
+
+## Extending the project
+
+[AGENTS.md](AGENTS.md) explains the architecture and conventions and walks through a complete change: migration → contract → route → screen. It is written for people and for coding assistants alike.
+
+## Troubleshooting
+
+**The API says the database is unavailable (503), or `db:migrate` can't connect.**
+PostgreSQL may still be starting. `pnpm db:up` waits for the health check; if you started it another way, run `docker compose ps` and wait for `healthy`. Check `pnpm db:logs` for errors. Make sure Docker Desktop is running.
+
+**Port already in use (`EADDRINUSE`, or Docker can't bind 5432).**
+Another process uses the port. Find it (`netstat -ano | findstr :5432` on Windows, `lsof -i :5432` on macOS/Linux) and stop it, or pick other ports in `.env`: `POSTGRES_PORT` (then update both database URLs), `API_PORT` (then update `API_INTERNAL_URL`). For the web app, run `pnpm --filter @app/web dev --port 3001`.
+
+**`relation "contacts" does not exist` or Prisma reports pending migrations.**
+Run `pnpm db:migrate`. Tests apply migrations to `app_test` on their own.
+
+**The page loads but the status row shows API: Offline.**
+The API isn't running or `API_INTERNAL_URL` points to the wrong port. `pnpm dev` starts both; check its output for API errors.
+
+**`docker compose down --volumes` deleted my data.**
+`--volumes` removes the database volume. Use `pnpm db:down` to stop without deleting data.
