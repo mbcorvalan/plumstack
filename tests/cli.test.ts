@@ -1,4 +1,5 @@
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
+import { setTimeout as sleep } from "node:timers/promises";
 import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -25,6 +26,31 @@ function run(...args: string[]) {
     env: { ...process.env, NO_COLOR: "1" },
   });
   return { code: result.status, output: result.stdout + result.stderr };
+}
+
+/**
+ * Runs the CLI with its prompts on and types `keys` one group at a time,
+ * pausing so each prompt is on screen before its answer arrives.
+ */
+function runInteractive(keys: string[]): Promise<{ code: number | null; output: string }> {
+  const child = spawn(process.execPath, [CLI], {
+    cwd,
+    env: { ...process.env, NO_COLOR: "1", PLUMSTACK_FORCE_INTERACTIVE: "1" },
+  });
+  let output = "";
+  child.stdout.on("data", (chunk) => (output += chunk));
+  child.stderr.on("data", (chunk) => (output += chunk));
+
+  return new Promise((resolve, reject) => {
+    child.on("error", reject);
+    child.on("exit", (code) => resolve({ code, output }));
+    void (async () => {
+      for (const key of keys) {
+        await sleep(400);
+        child.stdin.write(key);
+      }
+    })();
+  });
 }
 
 describe("create-plumstack CLI", () => {
@@ -68,6 +94,40 @@ describe("create-plumstack CLI", () => {
     expect(code).toBe(1);
     expect(output).toContain(message);
     expect(existsSync(path.join(cwd, "my-app"))).toBe(false);
+  });
+
+  describe("interactive prompts", () => {
+    const ENTER = "\r";
+    const DOWN = "\u001b[B";
+    const CTRL_C = "\u0003";
+
+    it("asks for name, stack and Claude, then creates the project", async () => {
+      const { code, output } = await runInteractive(["my-app" + ENTER, DOWN + ENTER, "y"]);
+
+      expect(code).toBe(0);
+      expect(output).toContain("Stack: Next.js + Express + PostgreSQL · Claude: yes");
+      expect(existsSync(path.join(cwd, "my-app", "docs", "claude.md"))).toBe(true);
+    });
+
+    it("asks again when the typed name is invalid", async () => {
+      const { code, output } = await runInteractive(["My App" + ENTER, "\b".repeat(6) + "my-app" + ENTER, ENTER, ENTER]);
+
+      expect(output).toContain("lowercase");
+      expect(code).toBe(0);
+      expect(await readdir(cwd)).toEqual(["my-app"]);
+    });
+
+    it.each([
+      ["the name", [CTRL_C]],
+      ["the stack", ["my-app" + ENTER, CTRL_C]],
+      ["Claude", ["my-app" + ENTER, ENTER, CTRL_C]],
+    ])("cancelling at %s says so and creates nothing", async (_prompt, keys) => {
+      const { code, output } = await runInteractive(keys);
+
+      expect(code).toBe(1);
+      expect(output).toContain("Cancelled. Nothing was created.");
+      expect(await readdir(cwd)).toEqual([]);
+    });
   });
 
   it("refuses an existing folder and leaves it as it was", async () => {

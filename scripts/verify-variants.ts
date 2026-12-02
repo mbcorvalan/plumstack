@@ -1,0 +1,196 @@
+/**
+ * End-to-end check of the published package: `pnpm verify [options]`
+ *
+ * For each variant: pack the CLI → generate a project from the tarball → frozen install →
+ * start PostgreSQL → migrate → `pnpm check` → start the app and use it over HTTP
+ * (health, create contact, duplicate, invalid) → Playwright E2E → `pnpm ai:check` without a key.
+ *
+ * Options:
+ *   --variant <name>   fastify, fastify-claude, express or express-claude (repeatable; default: all)
+ *   --external-db      PostgreSQL is already running with the .env.example credentials
+ *                      (CI on Windows, where Linux containers aren't available); skips db:up/down
+ *   --skip-e2e         Skip Playwright
+ *   --keep             Keep the generated projects (and their database) for inspection
+ */
+import { spawn, spawnSync, type SpawnSyncOptions } from "node:child_process";
+import { copyFile, mkdtemp, readdir, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
+import { fileURLToPath } from "node:url";
+import { parseArgs } from "node:util";
+import { allVariants, lockfileFor, type ProjectOptions } from "../src/templates.ts";
+
+const REPO_ROOT = fileURLToPath(new URL("..", import.meta.url));
+// Ports that don't clash with `pnpm dev` (3000/4000) or the E2E servers (3200/4200).
+const SMOKE_WEB_PORT = 3100;
+const SMOKE_API_PORT = 4100;
+
+const variantName = (variant: ProjectOptions) => path.basename(lockfileFor(variant), ".yaml");
+
+const { values } = parseArgs({
+  options: {
+    variant: { type: "string", multiple: true },
+    "external-db": { type: "boolean", default: false },
+    "skip-e2e": { type: "boolean", default: false },
+    keep: { type: "boolean", default: false },
+  },
+});
+
+const variants = allVariants().filter((v) => !values.variant || values.variant.includes(variantName(v)));
+if (variants.length === 0) {
+  console.error(`No variant matches. Use: ${allVariants().map(variantName).join(", ")}`);
+  process.exit(1);
+}
+
+/** Runs a command, streaming its output; throws if it fails. */
+function run(command: string, cwd: string, options: SpawnSyncOptions = {}): void {
+  console.log(`\n▶ ${command}   (${path.basename(cwd)})`);
+  // shell: true resolves pnpm/npm on Windows (pnpm.cmd) and on POSIX alike.
+  const result = spawnSync(command, { cwd, shell: true, stdio: "inherit", ...options });
+  if (result.status !== 0) throw new Error(`Command failed (${result.status}): ${command}`);
+}
+
+async function main(): Promise<void> {
+  const workDir = await mkdtemp(path.join(tmpdir(), "plumstack-verify-"));
+  const results: string[] = [];
+
+  try {
+    // Test exactly what npm would publish.
+    run("pnpm build", REPO_ROOT);
+    run(`pnpm pack --pack-destination "${workDir}"`, REPO_ROOT);
+    const tarball = path.join(workDir, (await readdir(workDir)).find((f) => f.endsWith(".tgz"))!);
+
+    for (const variant of variants) {
+      const name = `verify-${variantName(variant)}`;
+      console.log(`\n${"=".repeat(20)} ${name} ${"=".repeat(20)}`);
+      try {
+        await verifyVariant(variant, name, tarball, workDir);
+        results.push(`✔ ${name}`);
+      } catch (error) {
+        results.push(`✖ ${name}: ${(error as Error).message}`);
+      }
+    }
+  } finally {
+    if (!values.keep) await rm(workDir, { recursive: true, force: true, maxRetries: 5 });
+    else console.log(`\nKept: ${workDir}`);
+  }
+
+  console.log(`\n${results.join("\n")}`);
+  if (results.some((line) => line.startsWith("✖"))) process.exitCode = 1;
+}
+
+async function verifyVariant(variant: ProjectOptions, name: string, tarball: string, workDir: string) {
+  const claudeFlag = variant.includeClaude ? "--claude" : "--no-claude";
+  run(`npm exec --yes --package="${tarball}" -- create-plumstack ${name} --stack ${variant.stack} ${claudeFlag}`, workDir);
+
+  const projectDir = path.join(workDir, name);
+  await copyFile(path.join(projectDir, ".env.example"), path.join(projectDir, ".env"));
+  // The app must work without a Claude key, even if the machine running this has one.
+  const env = { ...process.env, ANTHROPIC_API_KEY: "" };
+
+  try {
+    run("pnpm install --frozen-lockfile", projectDir);
+    if (!values["external-db"]) run("pnpm db:up", projectDir);
+    run("pnpm db:migrate", projectDir);
+    run("pnpm check", projectDir, { env });
+    await smokeTest(projectDir, env);
+
+    if (!values["skip-e2e"]) {
+      run("pnpm --filter @app/web exec playwright install chromium", projectDir);
+      run("pnpm test:e2e", projectDir, { env });
+    }
+
+    if (variant.includeClaude) await checkAiCheckWithoutKey(projectDir, env);
+  } finally {
+    if (!values["external-db"] && !values.keep) {
+      spawnSync("pnpm db:down --volumes", { cwd: projectDir, shell: true, stdio: "inherit" });
+    }
+  }
+}
+
+/** Starts the production build like a user would and exercises it over HTTP. */
+async function smokeTest(projectDir: string, env: NodeJS.ProcessEnv): Promise<void> {
+  console.log("\n▶ pnpm start + HTTP smoke test");
+  const server = spawn("pnpm start", {
+    cwd: projectDir,
+    shell: true,
+    stdio: "inherit",
+    detached: process.platform !== "win32", // own process group, so we can stop the whole tree
+    env: {
+      ...env,
+      PORT: String(SMOKE_WEB_PORT),
+      API_PORT: String(SMOKE_API_PORT),
+      API_INTERNAL_URL: `http://127.0.0.1:${SMOKE_API_PORT}`,
+    },
+  });
+
+  try {
+    const base = `http://127.0.0.1:${SMOKE_WEB_PORT}/api`;
+    await waitFor(`${base}/health`, 90_000);
+
+    const email = `smoke-${Date.now()}@example.com`;
+    const post = (body: unknown) =>
+      fetch(`${base}/contacts`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
+
+    expectStatus("create contact", (await post({ name: "Smoke Test", email })).status, 201);
+    expectStatus("duplicate email", (await post({ name: "Smoke Test", email })).status, 409);
+    expectStatus("invalid input", (await post({ name: "", email: "nope" })).status, 400);
+
+    const list = (await (await fetch(`${base}/contacts`)).json()) as { contacts: { email: string }[] };
+    if (!list.contacts.some((contact) => contact.email === email)) throw new Error("Created contact is not listed");
+    console.log("  ✔ health, create (201), duplicate (409), invalid (400), list");
+  } finally {
+    stopTree(server.pid);
+  }
+}
+
+async function waitFor(url: string, timeoutMs: number): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  let last = "";
+  while (Date.now() < deadline) {
+    try {
+      const response = await fetch(url);
+      if (response.status === 200) return;
+      last = `HTTP ${response.status}`;
+    } catch (error) {
+      last = (error as Error).message;
+    }
+    await sleep(1_000);
+  }
+  throw new Error(`${url} not healthy after ${timeoutMs / 1000} s (last: ${last})`);
+}
+
+function expectStatus(label: string, actual: number, expected: number): void {
+  if (actual !== expected) throw new Error(`${label}: expected HTTP ${expected}, got ${actual}`);
+}
+
+function stopTree(pid: number | undefined): void {
+  if (pid === undefined) return;
+  if (process.platform === "win32") {
+    spawnSync("taskkill", ["/pid", String(pid), "/T", "/F"], { stdio: "ignore" });
+  } else {
+    try {
+      process.kill(-pid, "SIGTERM");
+    } catch {
+      // already stopped
+    }
+  }
+}
+
+/** Without a key, `pnpm ai:check` must fail with a clear message, not a stack trace. */
+async function checkAiCheckWithoutKey(projectDir: string, env: NodeJS.ProcessEnv): Promise<void> {
+  console.log("\n▶ pnpm ai:check (no key)");
+  const result = spawnSync("pnpm ai:check", { cwd: projectDir, shell: true, env, encoding: "utf8" });
+  const output = `${result.stdout}${result.stderr}`;
+  if (result.status !== 1 || !output.includes("Claude is not configured")) {
+    throw new Error(`pnpm ai:check without a key: unexpected result (exit ${result.status})\n${output}`);
+  }
+  console.log("  ✔ fails with: Claude is not configured");
+}
+
+await main();

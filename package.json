@@ -20,7 +20,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "lockfiles": "node scripts/update-lockfiles.ts",
-    "create": "node src/cli.ts"
+    "create": "node src/cli.ts",
+    "verify": "node scripts/verify-variants.ts"
   },
   "keywords": [
     "cli",

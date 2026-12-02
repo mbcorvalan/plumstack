@@ -1,0 +1,79 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  generator:
+    name: Generator (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6 # version from "packageManager" in package.json
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm build
+
+  # Generates each variant from the packed package and runs it for real:
+  # install, migrations, typecheck/lint/tests/build, HTTP smoke test, Playwright E2E.
+  variants:
+    name: ${{ matrix.variant }} (${{ matrix.os }})
+    needs: generator
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        variant: [fastify, fastify-claude, express, express-claude]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+
+      # Linux: PostgreSQL runs in Docker through the generated compose.yaml, as in the README.
+      - name: Install browser dependencies
+        if: runner.os == 'Linux'
+        run: npx --yes playwright@1.65.2 install-deps chromium
+      - name: Verify (Docker PostgreSQL)
+        if: runner.os == 'Linux'
+        run: pnpm verify --variant ${{ matrix.variant }}
+
+      # Windows runners can't run Linux containers: use the preinstalled PostgreSQL
+      # with the same credentials as .env.example.
+      - name: Start PostgreSQL
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          PGPASSWORD: root
+        run: |
+          $service = Get-Service -Name "postgresql*" | Select-Object -First 1
+          Set-Service -Name $service.Name -StartupType Manual
+          Start-Service -Name $service.Name
+          & "$env:PGBIN\psql" -U postgres -v ON_ERROR_STOP=1 -c "CREATE ROLE app LOGIN PASSWORD 'app'"
+          & "$env:PGBIN\psql" -U postgres -v ON_ERROR_STOP=1 -c "CREATE DATABASE app OWNER app"
+          & "$env:PGBIN\psql" -U postgres -v ON_ERROR_STOP=1 -c "CREATE DATABASE app_test OWNER app"
+      - name: Verify (external PostgreSQL)
+        if: runner.os == 'Windows'
+        run: pnpm verify --variant ${{ matrix.variant }} --external-db

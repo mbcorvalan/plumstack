@@ -46,7 +46,9 @@ async function main(): Promise<void> {
   if (values.version) return void console.log(version);
   if (positionals.length > 1) throw new UserError("Pass a single project name (e.g. my-app).");
 
-  const interactive = process.stdin.isTTY && process.stdout.isTTY;
+  // PLUMSTACK_FORCE_INTERACTIVE lets tests drive the prompts through a pipe.
+  const interactive =
+    process.env.PLUMSTACK_FORCE_INTERACTIVE === "1" || (process.stdin.isTTY && process.stdout.isTTY);
   const parentDir = process.cwd();
 
   p.intro(`${pc.bgMagenta(pc.black(" plumstack "))} ${pc.dim(`v${version}`)}`);

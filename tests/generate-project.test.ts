@@ -124,6 +124,25 @@ describe.each(allVariants())("$stack project, Claude: $includeClaude", ({ stack,
     }
   });
 
+  it("documents only files that exist", async () => {
+    const { projectDir } = await generateVariant();
+    const docs = ["README.md", "AGENTS.md", "CLAUDE.md", ...(includeClaude ? ["docs/claude.md"] : [])];
+    const missing: string[] = [];
+
+    for (const doc of docs) {
+      // Inline code outside fenced blocks that looks like a path: `apps/web/...`, `AGENTS.md`.
+      const prose = (await readFile(path.join(projectDir, doc), "utf8")).replace(/```[\s\S]*?```/g, "");
+      const paths = [...prose.matchAll(/`([\w[\]-][\w.[\]-]*(?:\/[\w.[\]-]+)+\/?|[\w-]+\.(?:md|ts|json|yaml))`/g)].map(
+        ([, match]) => match!.replace(/\/$/, ""),
+      );
+      // Links to other docs: [text](AGENTS.md)
+      const links = [...prose.matchAll(/\]\(([\w./-]+)\)/g)].map(([, link]) => link!);
+
+      missing.push(...[...paths, ...links].filter((file) => !existsSync(path.join(projectDir, file))).map((f) => `${doc}: ${f}`));
+    }
+    expect(missing).toEqual([]);
+  });
+
   it("includes the lockfile of its variant", async () => {
     const { projectDir } = await generateVariant();
     const lockfile = await readFile(path.join(projectDir, "pnpm-lock.yaml"), "utf8");

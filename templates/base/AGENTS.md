@@ -16,7 +16,7 @@ browser ──► apps/web (Next.js) ──/api/*──► apps/api (__API_FRAME
 | `packages/database` | Prisma schema, migrations, client and one function per operation (`createContact`, `listContacts`) | Prisma |
 | `packages/api-core` | Framework-free handlers that return `{ status, body }`, config loading, JSON body parsing, and the HTTP contract test suite | contracts, database |
 | `apps/api` | __API_FRAMEWORK__ adapter: maps routes to api-core handlers and handlers' results to responses. No business logic. | api-core, database |
-| `apps/web` | Next.js App Router UI. `src/app/api/[...path]/route.ts` forwards `/api/*` to the API using `API_INTERNAL_URL` (server-side) | contracts |
+| `apps/web` | Next.js App Router UI. `apps/web/src/app/api/[...path]/route.ts` forwards `/api/*` to the API using `API_INTERNAL_URL` (server-side) | contracts |
 
 Key rules:
 
