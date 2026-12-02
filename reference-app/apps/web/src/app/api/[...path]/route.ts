@@ -1,0 +1,51 @@
+import type { ApiError } from "@app/contracts";
+
+/**
+ * Same-origin proxy: the browser calls `/api/...` on the Next.js server, which
+ * forwards the request to the API at API_INTERNAL_URL.
+ *
+ * Why: the browser never needs to know where the API lives (no CORS, no public
+ * API URL baked into the JavaScript bundle), and the URL is read at request time,
+ * so the same build works in any environment.
+ */
+
+const DEFAULT_API_URL = "http://127.0.0.1:4000";
+const TIMEOUT_MS = 10_000;
+
+async function forward(request: Request, context: RouteContext<"/api/[...path]">): Promise<Response> {
+  const { path } = await context.params;
+  const { search } = new URL(request.url);
+  const apiBaseUrl = process.env.API_INTERNAL_URL || DEFAULT_API_URL;
+  const target = new URL(`/api/${path.map(encodeURIComponent).join("/")}${search}`, apiBaseUrl);
+
+  // Only forward the headers the API needs (not cookies, host, etc.).
+  const headers = new Headers({ accept: "application/json" });
+  const contentType = request.headers.get("content-type");
+  if (contentType) headers.set("content-type", contentType);
+
+  const hasBody = request.method !== "GET" && request.method !== "HEAD";
+
+  try {
+    const response = await fetch(target, {
+      method: request.method,
+      headers,
+      body: hasBody ? await request.arrayBuffer() : undefined,
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+      cache: "no-store",
+    });
+
+    // Pass status and body through unchanged so the browser sees exactly what the API said.
+    return new Response(response.body, {
+      status: response.status,
+      headers: { "content-type": response.headers.get("content-type") ?? "application/json" },
+    });
+  } catch {
+    // Connection refused, DNS failure or timeout: the API itself is unreachable.
+    const body: ApiError = {
+      error: { code: "API_UNAVAILABLE", message: "The API is not reachable. Is it running?" },
+    };
+    return Response.json(body, { status: 502 });
+  }
+}
+
+export { forward as GET, forward as POST };

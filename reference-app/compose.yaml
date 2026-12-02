@@ -1,0 +1,31 @@
+# Local development services. Start with `pnpm db:up`, stop with `pnpm db:down`.
+# Values come from `.env` (copied from `.env.example`); the defaults after `:-`
+# are used when a variable is missing.
+name: reference-app
+
+services:
+  postgres:
+    image: postgres:18.7-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-app}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-app}
+      POSTGRES_DB: ${POSTGRES_DB:-app}
+    ports:
+      # Bound to 127.0.0.1 so the database is only reachable from this machine.
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      # Named volume: data survives `docker compose down` and container rebuilds.
+      - postgres-data:/var/lib/postgresql
+      # SQL files here run once, the first time the volume is created.
+      - ./docker/postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      # `$$` escapes `$` so the variable is expanded inside the container, not by Compose.
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+      start_period: 5s
+
+volumes:
+  postgres-data:

@@ -1,0 +1,17 @@
+packages:
+  - apps/*
+  - packages/*
+
+# Save exact versions (no ^ or ~) when running `pnpm add`
+savePrefix: ''
+
+# Refuse to install with a Node.js version outside `engines` in package.json
+engineStrict: true
+
+ignoredBuiltDependencies:
+  - sharp
+  - unrs-resolver
+
+# Dependencies allowed to run install scripts (pnpm blocks them by default)
+onlyBuiltDependencies:
+  - esbuild

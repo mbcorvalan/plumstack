@@ -1,0 +1,11 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "dist",
+    "declaration": true,
+    // Shared by the API (Node) and the web app (browser): no Node-only types here.
+    "types": []
+  },
+  "include": ["src"]
+}

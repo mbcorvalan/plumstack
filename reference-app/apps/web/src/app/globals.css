@@ -1,0 +1,24 @@
+@import "tailwindcss";
+
+/*
+ * Palette from the project guide: dark plum, lavender accent, warm white text.
+ * Exposed as Tailwind colors: bg-plum, bg-plum-soft, text-lavender, text-warm, ...
+ */
+@theme inline {
+  --color-plum: #21182c;
+  --color-plum-soft: #2c2139;
+  --color-lavender: #c4a7f7;
+  --color-warm: #f8f5f2;
+  --color-ok: #8ee3b0;
+  --color-danger: #ff9b9b;
+
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}
+
+body {
+  background: var(--color-plum);
+  color: var(--color-warm);
+  font-family: var(--font-geist-sans), system-ui, sans-serif;
+  color-scheme: dark;
+}

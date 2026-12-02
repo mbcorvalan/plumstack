@@ -1,0 +1,10 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    // For the production build, resolve workspace packages to their compiled
+    // dist/ output instead of their TypeScript source.
+    "customConditions": []
+  },
+  // Test files and test helpers never ship in the production build.
+  "exclude": ["src/**/*.test.ts", "src/test/**"]
+}
