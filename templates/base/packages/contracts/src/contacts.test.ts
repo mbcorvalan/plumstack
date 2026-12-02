@@ -1,5 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { Contact, ContactList, CreateContactInput, EMAIL_MAX_LENGTH, NAME_MAX_LENGTH } from "./contacts.ts";
+import {
+  Contact,
+  ContactId,
+  ContactList,
+  CreateContactInput,
+  EMAIL_MAX_LENGTH,
+  ListContactsQuery,
+  NAME_MAX_LENGTH,
+  PAGE_SIZE_DEFAULT,
+  PAGE_SIZE_MAX,
+  UpdateContactInput,
+} from "./contacts.ts";
 
 describe("CreateContactInput", () => {
   it("accepts a valid contact", () => {
@@ -116,8 +127,74 @@ describe("Contact (response)", () => {
     expect(Contact.safeParse({ ...contact, createdAt: "yesterday" }).success).toBe(false);
   });
 
-  it("ContactList wraps contacts in an object", () => {
-    expect(ContactList.safeParse({ contacts: [contact] }).success).toBe(true);
+  it("ContactList wraps one page of contacts with the next cursor and the total", () => {
+    expect(ContactList.safeParse({ contacts: [contact], nextCursor: null, total: 1 }).success).toBe(true);
+    expect(ContactList.safeParse({ contacts: [contact], nextCursor: "abc", total: 30 }).success).toBe(true);
+    expect(ContactList.safeParse({ contacts: [contact] }).success).toBe(false);
     expect(ContactList.safeParse([contact]).success).toBe(false);
+  });
+});
+
+describe("UpdateContactInput", () => {
+  it.each([
+    [{ name: "  Ada  " }, { name: "Ada" }],
+    [{ email: " ADA@Example.com " }, { email: "ada@example.com" }],
+    [{ name: "Ada", email: "ada@example.com" }, { name: "Ada", email: "ada@example.com" }],
+  ])("accepts and normalizes %j", (input, expected) => {
+    expect(UpdateContactInput.parse(input)).toEqual(expected);
+  });
+
+  it("rejects an update with no fields", () => {
+    const result = UpdateContactInput.safeParse({});
+
+    expect(result.success).toBe(false);
+    expect(result.error?.issues[0]?.message).toBe("Send name and/or email to update");
+  });
+
+  it("applies the same rules as creating", () => {
+    const result = UpdateContactInput.safeParse({ name: " ", email: "nope" });
+
+    expect(result.error?.issues.map((issue) => issue.message)).toEqual([
+      "Name is required",
+      "Enter a valid email address",
+    ]);
+  });
+
+  it("ignores unknown fields (id and createdAt can't be changed)", () => {
+    expect(UpdateContactInput.parse({ name: "Ada", id: "x", createdAt: "y" })).toEqual({ name: "Ada" });
+  });
+});
+
+describe("ContactId", () => {
+  it("accepts a UUID and rejects anything else", () => {
+    expect(ContactId.safeParse("0193a5b2-7c1e-7d3f-9a2b-4c5d6e7f8a9b").success).toBe(true);
+    expect(ContactId.safeParse("123").success).toBe(false);
+  });
+});
+
+describe("ListContactsQuery", () => {
+  it("uses page size 20 and no filter by default", () => {
+    expect(ListContactsQuery.parse({})).toEqual({ limit: PAGE_SIZE_DEFAULT });
+  });
+
+  it("reads numbers from query strings and trims the search", () => {
+    expect(ListContactsQuery.parse({ limit: "5", q: "  ada ", cursor: "abc" })).toEqual({
+      limit: 5,
+      q: "ada",
+      cursor: "abc",
+    });
+  });
+
+  it("treats an empty or blank search as no filter", () => {
+    expect(ListContactsQuery.parse({ q: "   " }).q).toBeUndefined();
+  });
+
+  it.each([
+    ["0", "limit must be at least 1"],
+    [String(PAGE_SIZE_MAX + 1), `limit must be at most ${PAGE_SIZE_MAX}`],
+    ["2.5", "limit must be a whole number"],
+    ["abc", "limit must be a number"],
+  ])("rejects limit=%s", (limit, message) => {
+    expect(ListContactsQuery.safeParse({ limit }).error?.issues[0]?.message).toBe(message);
   });
 });

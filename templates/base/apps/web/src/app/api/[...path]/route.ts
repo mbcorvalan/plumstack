@@ -35,6 +35,8 @@ async function forward(request: Request, context: RouteContext<"/api/[...path]">
     });
 
     // Pass status and body through unchanged so the browser sees exactly what the API said.
+    // A 204 (e.g. after DELETE) must not have a body or content type.
+    if (response.status === 204) return new Response(null, { status: 204 });
     return new Response(response.body, {
       status: response.status,
       headers: { "content-type": response.headers.get("content-type") ?? "application/json" },
@@ -48,4 +50,4 @@ async function forward(request: Request, context: RouteContext<"/api/[...path]">
   }
 }
 
-export { forward as GET, forward as POST };
+export { forward as GET, forward as POST, forward as PATCH, forward as DELETE };

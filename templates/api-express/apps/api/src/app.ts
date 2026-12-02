@@ -2,12 +2,15 @@ import express, { type ErrorRequestHandler, type Express, type Response } from "
 import {
   BODY_LIMIT_BYTES,
   handleCreateContact,
+  handleDeleteContact,
   handleHealth,
   handleInvalidBody,
   handleListContacts,
   handleNotFound,
   handleUnexpectedError,
+  handleUpdateContact,
   isJsonContentType,
+  queryString,
   type HttpResult,
 } from "@app/api-core";
 import type { Database } from "@app/database";
@@ -38,20 +41,29 @@ export function buildApp({ db }: AppOptions): Express {
     }),
   );
 
-  const send = <T>(res: Response, result: HttpResult<T>) => res.status(result.status).json(result.body);
+  const send = <T>(res: Response, result: HttpResult<T>) =>
+    result.body === null ? res.status(result.status).end() : res.status(result.status).json(result.body);
+  const rawBodyOf = (body: unknown) => (typeof body === "string" ? body : undefined);
 
   // Express 5 forwards rejected promises from async handlers to the error handler below.
   app.get("/api/health", async (_req, res) => {
     send(res, await handleHealth(db));
   });
 
-  app.get("/api/contacts", async (_req, res) => {
-    send(res, await handleListContacts(db));
+  app.get("/api/contacts", async (req, res) => {
+    send(res, await handleListContacts(db, queryString(req.originalUrl)));
   });
 
   app.post("/api/contacts", async (req, res) => {
-    const rawBody = typeof req.body === "string" ? (req.body as string) : undefined;
-    send(res, await handleCreateContact(db, rawBody));
+    send(res, await handleCreateContact(db, rawBodyOf(req.body)));
+  });
+
+  app.patch("/api/contacts/:id", async (req, res) => {
+    send(res, await handleUpdateContact(db, req.params.id, rawBodyOf(req.body)));
+  });
+
+  app.delete("/api/contacts/:id", async (req, res) => {
+    send(res, await handleDeleteContact(db, req.params.id));
   });
 
   // No route matched.

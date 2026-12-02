@@ -91,11 +91,9 @@ export async function askAboutContacts(db: Database, question: string) {
     description: "Search contacts by part of their name or email. Returns at most 20 matches.",
     inputSchema: z.object({ query: z.string().min(1) }),
     run: async ({ query }) => {
-      const q = query.toLowerCase();
-      const matches = (await listContacts(db)).filter(
-        (c) => c.name.toLowerCase().includes(q) || c.email.includes(q),
-      );
-      return JSON.stringify(matches.slice(0, 20));
+      // The database searches and limits, so the tool result stays small.
+      const { contacts, total } = await listContacts(db, { limit: 20, search: query });
+      return JSON.stringify({ contacts, total });
     },
   });
 

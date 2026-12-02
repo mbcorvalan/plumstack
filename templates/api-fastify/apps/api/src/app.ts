@@ -1,12 +1,20 @@
-import Fastify, { type FastifyInstance, type FastifyReply, type FastifyServerOptions } from "fastify";
+import Fastify, {
+  type FastifyInstance,
+  type FastifyReply,
+  type FastifyRequest,
+  type FastifyServerOptions,
+} from "fastify";
 import {
   BODY_LIMIT_BYTES,
   handleCreateContact,
+  handleDeleteContact,
   handleHealth,
   handleInvalidBody,
   handleListContacts,
   handleNotFound,
   handleUnexpectedError,
+  handleUpdateContact,
+  queryString,
   type HttpResult,
 } from "@app/api-core";
 import type { Database } from "@app/database";
@@ -34,18 +42,38 @@ export function buildApp({ db, logger = false }: AppOptions): FastifyInstance {
     done(null, undefined);
   });
 
-  const send = <T>(reply: FastifyReply, result: HttpResult<T>) => reply.code(result.status).send(result.body);
+  const send = <T>(reply: FastifyReply, result: HttpResult<T>) =>
+    result.body === null ? reply.code(result.status).send() : reply.code(result.status).send(result.body);
+  const rawBodyOf = (body: unknown) => (typeof body === "string" ? body : undefined);
 
   app.get("/api/health", async (_request, reply) => send(reply, await handleHealth(db)));
 
-  app.get("/api/contacts", async (_request, reply) => send(reply, await handleListContacts(db)));
+  app.get("/api/contacts", async (request, reply) =>
+    send(reply, await handleListContacts(db, queryString(request.url))),
+  );
 
-  app.post("/api/contacts", async (request, reply) => {
-    const rawBody = typeof request.body === "string" ? request.body : undefined;
-    return send(reply, await handleCreateContact(db, rawBody));
-  });
+  app.post("/api/contacts", async (request, reply) =>
+    send(reply, await handleCreateContact(db, rawBodyOf(request.body))),
+  );
 
-  app.setNotFoundHandler((request, reply) => send(reply, handleNotFound(request.method, request.url)));
+  // Fastify matches "/api/contacts/" with an empty :id, Express doesn't match it at all.
+  // Treat it as an unknown route, as Express does.
+  const routeNotFound = (request: FastifyRequest, reply: FastifyReply) =>
+    send(reply, handleNotFound(request.method, request.url));
+
+  app.patch<{ Params: { id: string } }>("/api/contacts/:id", async (request, reply) =>
+    request.params.id === ""
+      ? routeNotFound(request, reply)
+      : send(reply, await handleUpdateContact(db, request.params.id, rawBodyOf(request.body))),
+  );
+
+  app.delete<{ Params: { id: string } }>("/api/contacts/:id", async (request, reply) =>
+    request.params.id === ""
+      ? routeNotFound(request, reply)
+      : send(reply, await handleDeleteContact(db, request.params.id)),
+  );
+
+  app.setNotFoundHandler(routeNotFound);
 
   app.setErrorHandler(async (error, request, reply) => {
     // Client errors raised by Fastify itself (e.g. body too large) → 400, as in Express.

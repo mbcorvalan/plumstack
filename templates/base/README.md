@@ -35,6 +35,8 @@ pnpm dev                           # web on http://localhost:3000, API on http:/
 1. Open http://localhost:3000. The status row shows **API** and **PostgreSQL** as Connected or Offline.
 2. Add a contact. It appears at the top of the list and is still there after a reload.
 3. Add the same email again: the form shows "A contact with this email already exists" (HTTP 409).
+4. **Edit** a contact in place, or **Delete** it (you're asked to confirm).
+5. Type in the search box to filter by name or email. With more than 20 contacts, **Load more** shows the next page.
 
 The same thing from a terminal (the web app forwards `/api/*` to the API):
 
@@ -42,14 +44,18 @@ The same thing from a terminal (the web app forwards `/api/*` to the API):
 curl http://localhost:3000/api/health
 curl -X POST http://localhost:3000/api/contacts -H "content-type: application/json" \
   -d '{"name":"Ada Lovelace","email":"ada@example.com"}'
-curl http://localhost:3000/api/contacts
+curl "http://localhost:3000/api/contacts?q=ada&limit=10"
+curl -X PATCH http://localhost:3000/api/contacts/<id> -H "content-type: application/json" -d '{"name":"Ada King"}'
+curl -X DELETE http://localhost:3000/api/contacts/<id>
 ```
 
 | Route | Result |
 | --- | --- |
 | `GET /api/health` | 200 when the API can query PostgreSQL, 503 when the database is down |
-| `GET /api/contacts` | 200 with `{ "contacts": [...] }`, newest first |
+| `GET /api/contacts?limit=&cursor=&q=` | 200 with `{ "contacts": [...], "nextCursor", "total" }`, newest first. `limit` 1–100 (default 20); pass `nextCursor` as `cursor` for the next page (`null` on the last one); `q` searches name and email. 400 for an invalid `limit` or `cursor` |
 | `POST /api/contacts` | 201 with the contact, 400 for invalid input, 409 if the email exists |
+| `PATCH /api/contacts/:id` | 200 with the updated contact (send `name` and/or `email`), 400 for invalid input, 404 for an unknown id, 409 if the email belongs to another contact |
+| `DELETE /api/contacts/:id` | 204 with no body, 404 for an unknown id |
 
 ## Commands
 

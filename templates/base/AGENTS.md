@@ -13,7 +13,7 @@ browser ──► apps/web (Next.js) ──/api/*──► apps/api (__API_FRAME
 | Package | Responsibility | Depends on |
 | --- | --- | --- |
 | `packages/contracts` | Zod schemas and types for every request and response, and the error format | zod |
-| `packages/database` | Prisma schema, migrations, client and one function per operation (`createContact`, `listContacts`) | Prisma |
+| `packages/database` | Prisma schema, migrations, client and one function per operation (`createContact`, `updateContact`, `deleteContact`, `listContacts` with keyset pagination and search) | Prisma |
 | `packages/api-core` | Framework-free handlers that return `{ status, body }`, config loading, JSON body parsing, and the HTTP contract test suite | contracts, database |
 | `apps/api` | __API_FRAMEWORK__ adapter: maps routes to api-core handlers and handlers' results to responses. No business logic. | api-core, database |
 | `apps/web` | Next.js App Router UI. `apps/web/src/app/api/[...path]/route.ts` forwards `/api/*` to the API using `API_INTERNAL_URL` (server-side) | contracts |
@@ -71,21 +71,25 @@ Add `phone?: string` to `NewContact` in `packages/database/src/contacts.ts`, and
 **2. Contract** (`packages/contracts/src/contacts.ts`)
 
 ```ts
-// in CreateContactInput:
-phone: z.string().trim().max(30, { error: "Phone must be at most 30 characters" }).optional(),
+// a field schema next to ContactName / ContactEmail:
+const ContactPhone = z.string().trim().max(30, { error: "Phone must be at most 30 characters" });
+// in CreateContactInput and in UpdateContactInput:
+phone: ContactPhone.optional(),
 // in Contact:
 phone: z.string().nullable(),
 ```
+
+If a contact should be editable by phone alone, also accept `data.phone !== undefined` in the `UpdateContactInput` refine.
 
 Cover valid and invalid values in `contacts.test.ts`. Run `pnpm typecheck`: it now lists the places that must change.
 
 **3. Route** (`packages/api-core/src/handlers.ts`)
 
-`handleCreateContact` already passes the validated data to `createContact`, so only the response mapping changes: add `phone: contact.phone` to `toContactResponse`. Then add tests to the shared HTTP suite in `packages/api-core/src/testing/index.ts` (e.g. "stores and returns the phone", "rejects a 31-character phone with 400"). The suite runs against the real __API_FRAMEWORK__ server in `apps/api/src/app.test.ts`, so no adapter change is needed.
+`handleCreateContact` and `handleUpdateContact` already pass the validated data to `createContact` / `updateContact`, so only the response mapping changes: add `phone: contact.phone` to `toContactResponse`. To make the search find phones too, add a `phone` condition in `searchFilter` (`packages/database/src/contacts.ts`). Then add tests to the shared HTTP suite in `packages/api-core/src/testing/index.ts` (e.g. "stores and returns the phone", "rejects a 31-character phone with 400"). The suite runs against the real __API_FRAMEWORK__ server in `apps/api/src/app.test.ts`, so no adapter change is needed.
 
 **4. Screen** (`apps/web/src/components/contacts.tsx`)
 
-Add a `phone` state and input to the form (send it in `createContact`), add `"phone"` to `FieldErrors` so API validation errors show under the field, and render `contact.phone` in the list when present. Extend `apps/web/e2e/contacts.spec.ts` with the new field.
+Add a `phone` state and input to `ContactForm` and `EditContactForm` (send it in `createContact` / `updateContact`), add `"phone"` to `FieldErrors` and `fieldErrorsOf` so API validation errors show under the field, and render `contact.phone` in `ContactItem` when present. Extend `apps/web/e2e/contacts.spec.ts` with the new field.
 
 **5. Verify**
 
