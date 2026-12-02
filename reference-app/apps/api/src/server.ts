@@ -1,6 +1,6 @@
 import { createDatabase } from "@app/database";
 import { buildApp } from "./app.js";
-import { loadConfig } from "./config.js";
+import { loadConfig } from "@app/api-core";
 
 const config = loadConfig();
 const db = createDatabase(config.DATABASE_URL);

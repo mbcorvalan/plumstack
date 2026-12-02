@@ -8,6 +8,7 @@
     "start": "next start",
     "lint": "eslint",
     "test:e2e": "playwright test",
+    "test:e2e:express": "playwright test --config playwright.express.config.ts",
     "typecheck": "next typegen && tsc --noEmit"
   },
   "dependencies": {

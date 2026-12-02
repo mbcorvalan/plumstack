@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { loadConfig } from "./config.js";
+import { loadConfig } from "./config.ts";
 
 describe("loadConfig", () => {
   it("applies defaults for host and port", () => {
