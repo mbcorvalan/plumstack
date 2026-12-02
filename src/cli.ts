@@ -4,12 +4,23 @@ import { parseArgs } from "node:util";
 import * as p from "@clack/prompts";
 import pc from "picocolors";
 import { DestinationExistsError, generateProject } from "./generate-project.ts";
+import {
+  findExecutable,
+  initGitRepository,
+  installDependencies,
+  INSTALL_COMMAND,
+  nodeVersionWarning,
+  PNPM_MISSING,
+} from "./post-setup.ts";
 import { STACK_LABELS, STACKS, type Stack } from "./templates.ts";
 import { checkDestination, validateProjectName } from "./validate-name.ts";
 
 const { version } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as {
   version: string;
 };
+
+/** Values `--yes` uses for anything not given as an argument. */
+const DEFAULTS ={ projectName: "my-app", stack: "fastify" as Stack, includeClaude: false };
 
 const HELP = `
 Usage: create-plumstack [project-name] [options]
@@ -19,12 +30,16 @@ Generates a full-stack app: Next.js + PostgreSQL + a Node.js API.
 Options:
   --stack <fastify|express>   API framework
   --claude / --no-claude      Include the optional Claude integration
+  -y, --yes                   Use defaults for anything not given (${DEFAULTS.projectName}, ${DEFAULTS.stack}, no Claude)
+  --install                   Create .env and run "${INSTALL_COMMAND}"
+  --git                       Create a git repository with a first commit
   -h, --help                  Show this help
   -v, --version               Show the version
 
 Examples:
   pnpm create plumstack my-app
   pnpm create plumstack my-app --stack express --no-claude
+  pnpm create plumstack my-app --yes --install --git
 `;
 
 /** Thrown for problems the user can fix: printed without a stack trace. */
@@ -37,6 +52,9 @@ async function main(): Promise<void> {
     options: {
       stack: { type: "string" },
       claude: { type: "boolean" },
+      yes: { type: "boolean", short: "y" },
+      install: { type: "boolean" },
+      git: { type: "boolean" },
       help: { type: "boolean", short: "h" },
       version: { type: "boolean", short: "v" },
     },
@@ -48,13 +66,17 @@ async function main(): Promise<void> {
 
   // PLUMSTACK_FORCE_INTERACTIVE lets tests drive the prompts through a pipe.
   const interactive =
-    process.env.PLUMSTACK_FORCE_INTERACTIVE === "1" || (process.stdin.isTTY && process.stdout.isTTY);
+    !values.yes &&
+    (process.env.PLUMSTACK_FORCE_INTERACTIVE === "1" || (process.stdin.isTTY && process.stdout.isTTY));
   const parentDir = process.cwd();
 
   p.intro(`${pc.bgMagenta(pc.black(" plumstack "))} ${pc.dim(`v${version}`)}`);
 
-  // 1. Project name: argument or prompt.
-  let projectName = positionals[0];
+  const nodeWarning = nodeVersionWarning();
+  if (nodeWarning) p.log.warn(nodeWarning);
+
+  // 1. Project name: argument, default (--yes) or prompt.
+  let projectName = positionals[0] ?? (values.yes ? DEFAULTS.projectName : undefined);
   if (projectName === undefined) {
     if (!interactive) throw new UserError("Pass a project name, e.g. create-plumstack my-app");
     projectName = await ask(
@@ -68,8 +90,8 @@ async function main(): Promise<void> {
   const nameError = validateProjectName(projectName) ?? checkDestination(parentDir, projectName);
   if (nameError) throw new UserError(nameError);
 
-  // 2. Stack: --stack or prompt.
-  let stack = values.stack as Stack | undefined;
+  // 2. Stack: --stack, default (--yes) or prompt.
+  let stack = (values.stack ?? (values.yes ? DEFAULTS.stack : undefined)) as Stack | undefined;
   if (stack !== undefined && !STACKS.includes(stack)) {
     throw new UserError(`Unknown stack "${stack}". Use one of: ${STACKS.join(", ")}.`);
   }
@@ -83,8 +105,8 @@ async function main(): Promise<void> {
     );
   }
 
-  // 3. Claude: --claude / --no-claude or prompt.
-  let includeClaude = values.claude;
+  // 3. Claude: --claude / --no-claude, default (--yes) or prompt.
+  let includeClaude = values.claude ?? (values.yes ? DEFAULTS.includeClaude : undefined);
   if (includeClaude === undefined) {
     if (!interactive) throw new UserError("Pass --claude or --no-claude.");
     includeClaude = await ask(p.confirm({ message: "Include the Claude integration?", initialValue: false }));
@@ -93,8 +115,9 @@ async function main(): Promise<void> {
   // 4. Generate.
   const spinner = p.spinner();
   spinner.start(`Creating ${projectName}`);
+  let projectDir: string;
   try {
-    await generateProject({ projectName, stack, includeClaude, parentDir });
+    ({ projectDir } = await generateProject({ projectName, stack, includeClaude, parentDir }));
   } catch (error) {
     spinner.error("Nothing was created.");
     if (error instanceof DestinationExistsError) throw new UserError(error.message);
@@ -102,12 +125,41 @@ async function main(): Promise<void> {
   }
   spinner.stop(`Project created in ./${projectName}`);
 
-  // 5. Next steps (plain text, readable without colors).
+  // 5. Optional steps. The project already exists, so a failure here is reported, not undone.
+  let failed = false;
+  let installed = false;
+  try {
+    if (values.git) {
+      const result = await initGitRepository(projectDir);
+      if (!result.ok) p.log.warn(result.message);
+      else p.log.success(result.message ?? "Created a git repository with a first commit.");
+    }
+
+    if (values.install) {
+      p.log.step(`Installing dependencies (${INSTALL_COMMAND})`);
+      const result = await installDependencies(projectDir);
+      if (result.ok) {
+        installed = true;
+        p.log.success("Dependencies installed and .env created.");
+      } else {
+        failed = true;
+        p.log.error(result.message);
+      }
+    } else if (!findExecutable("pnpm")) {
+      p.log.warn(PNPM_MISSING);
+    }
+  } catch (error) {
+    failed = true;
+    p.log.error(`The project was created, but a setup step failed: ${(error as Error).message}`);
+  }
+
+  // 6. Next steps (plain text, readable without colors).
   p.note(
     [
       `cd ${projectName}`,
-      `Copy-Item .env.example .env   ${pc.dim("# bash: cp .env.example .env")}`,
-      "pnpm install --frozen-lockfile",
+      ...(installed
+        ? []
+        : [`Copy-Item .env.example .env   ${pc.dim("# bash: cp .env.example .env")}`, INSTALL_COMMAND]),
       "pnpm db:up",
       "pnpm db:migrate",
       "pnpm dev",
@@ -118,6 +170,7 @@ async function main(): Promise<void> {
     "Next steps",
   );
   p.outro(`Stack: ${STACK_LABELS[stack]} · Claude: ${includeClaude ? "yes" : "no"}`);
+  if (failed) process.exitCode = 1;
 }
 
 /** Awaits a prompt; Ctrl+C / Esc cancels the whole run cleanly. */

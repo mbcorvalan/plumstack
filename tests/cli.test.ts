@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 const CLI = fileURLToPath(new URL("../src/cli.ts", import.meta.url));
+const hasGit = spawnSync("git", ["--version"]).status === 0;
 let cwd: string;
 
 beforeEach(async () => {
@@ -20,12 +21,22 @@ afterEach(async () => {
 
 /** Runs the CLI as a real process, like a user would (stdin is not a terminal). */
 function run(...args: string[]) {
+  return runWithEnv(process.env, ...args);
+}
+
+function runWithEnv(env: NodeJS.ProcessEnv, ...args: string[]) {
   const result = spawnSync(process.execPath, [CLI, ...args], {
     cwd,
     encoding: "utf8",
-    env: { ...process.env, NO_COLOR: "1" },
+    env: { ...env, NO_COLOR: "1" },
   });
   return { code: result.status, output: result.stdout + result.stderr };
+}
+
+/** The current environment with an empty PATH: no pnpm, no git. */
+function envWithoutPath(): NodeJS.ProcessEnv {
+  const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => key.toUpperCase() !== "PATH"));
+  return { ...env, PATH: "" };
 }
 
 /**
@@ -94,6 +105,82 @@ describe("create-plumstack CLI", () => {
     expect(code).toBe(1);
     expect(output).toContain(message);
     expect(existsSync(path.join(cwd, "my-app"))).toBe(false);
+  });
+
+  describe("--yes", () => {
+    it("uses the defaults without asking anything", () => {
+      const { code, output } = run("--yes");
+
+      expect(code).toBe(0);
+      expect(existsSync(path.join(cwd, "my-app", "apps", "api", "package.json"))).toBe(true);
+      expect(existsSync(path.join(cwd, "my-app", "docs", "claude.md"))).toBe(false);
+      expect(output).toContain("Stack: Next.js + Fastify + PostgreSQL · Claude: no");
+    });
+
+    it("keeps the values given as arguments", () => {
+      const { code, output } = run("shop", "-y", "--stack", "express", "--claude");
+
+      expect(code).toBe(0);
+      expect(existsSync(path.join(cwd, "shop", "docs", "claude.md"))).toBe(true);
+      expect(output).toContain("Stack: Next.js + Express + PostgreSQL · Claude: yes");
+    });
+
+    it("never prompts, even in a terminal", () => {
+      const result = spawnSync(process.execPath, [CLI, "--yes"], {
+        cwd,
+        encoding: "utf8",
+        env: { ...process.env, NO_COLOR: "1", PLUMSTACK_FORCE_INTERACTIVE: "1" },
+        timeout: 20_000,
+      });
+
+      expect(result.status).toBe(0);
+      expect(existsSync(path.join(cwd, "my-app"))).toBe(true);
+    });
+  });
+
+  describe("--install and --git", () => {
+    it("keeps the project and explains how to get pnpm when it is missing", () => {
+      const { code, output } = runWithEnv(envWithoutPath(), "my-app", "--yes", "--install");
+
+      expect(code).toBe(1);
+      expect(output).toContain("Project created in ./my-app");
+      expect(output).toContain("corepack enable pnpm");
+      expect(existsSync(path.join(cwd, "my-app", ".env"))).toBe(true);
+      // Not installed, so the next steps still list the install command.
+      expect(output).toContain("pnpm install --frozen-lockfile");
+    });
+
+    it("skips git with a warning when git is missing, and still succeeds", () => {
+      const { code, output } = runWithEnv(envWithoutPath(), "my-app", "--yes", "--git");
+
+      expect(code).toBe(0);
+      expect(output).toContain("git was not found");
+      expect(existsSync(path.join(cwd, "my-app", ".git"))).toBe(false);
+    });
+
+    it("warns about a missing pnpm even without --install", () => {
+      const { code, output } = runWithEnv(envWithoutPath(), "my-app", "--yes");
+
+      expect(code).toBe(0);
+      expect(output).toContain("pnpm was not found");
+    });
+
+    it.skipIf(!hasGit)("creates a git repository with one commit and nothing ignored in it", () => {
+      const identity = { GIT_AUTHOR_NAME: "Test", GIT_AUTHOR_EMAIL: "test@example.com", GIT_COMMITTER_NAME: "Test", GIT_COMMITTER_EMAIL: "test@example.com" };
+
+      const { code, output } = runWithEnv({ ...process.env, ...identity }, "my-app", "--yes", "--git");
+
+      expect(code).toBe(0);
+      expect(output).toContain("Created a git repository with a first commit.");
+      const git = (...args: string[]) =>
+        spawnSync("git", args, { cwd: path.join(cwd, "my-app"), encoding: "utf8" }).stdout.trim();
+      expect(git("log", "--format=%s")).toBe("Initial commit from create-plumstack");
+      expect(git("status", "--porcelain")).toBe("");
+      const files = git("ls-files").split("\n");
+      expect(files).toContain("pnpm-lock.yaml");
+      expect(files).toContain(".gitignore");
+      expect(files.some((file) => file === ".env" || file.includes("node_modules"))).toBe(false);
+    });
   });
 
   describe("interactive prompts", () => {

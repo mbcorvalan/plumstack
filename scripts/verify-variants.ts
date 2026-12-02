@@ -1,7 +1,7 @@
 /**
  * End-to-end check of the published package: `pnpm verify [options]`
  *
- * For each variant: pack the CLI → generate a project from the tarball → frozen install →
+ * For each variant: pack the CLI → generate a project from the tarball with --install (.env + frozen install) →
  * start PostgreSQL → migrate → `pnpm check` → start the app and use it over HTTP
  * (health, create contact, duplicate, invalid) → Playwright E2E → `pnpm ai:check` without a key.
  *
@@ -13,7 +13,8 @@
  *   --keep             Keep the generated projects (and their database) for inspection
  */
 import { spawn, spawnSync, type SpawnSyncOptions } from "node:child_process";
-import { copyFile, mkdtemp, readdir, rm } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -82,15 +83,18 @@ async function main(): Promise<void> {
 
 async function verifyVariant(variant: ProjectOptions, name: string, tarball: string, workDir: string) {
   const claudeFlag = variant.includeClaude ? "--claude" : "--no-claude";
-  run(`npm exec --yes --package="${tarball}" -- create-plumstack ${name} --stack ${variant.stack} ${claudeFlag}`, workDir);
+  // --install creates .env and runs the frozen install, exactly as a user would get it.
+  run(
+    `npm exec --yes --package="${tarball}" -- create-plumstack ${name} --stack ${variant.stack} ${claudeFlag} --install`,
+    workDir,
+  );
 
   const projectDir = path.join(workDir, name);
-  await copyFile(path.join(projectDir, ".env.example"), path.join(projectDir, ".env"));
+  if (!existsSync(path.join(projectDir, ".env"))) throw new Error("--install did not create .env");
   // The app must work without a Claude key, even if the machine running this has one.
   const env = { ...process.env, ANTHROPIC_API_KEY: "" };
 
   try {
-    run("pnpm install --frozen-lockfile", projectDir);
     if (!values["external-db"]) run("pnpm db:up", projectDir);
     run("pnpm db:migrate", projectDir);
     run("pnpm check", projectDir, { env });
