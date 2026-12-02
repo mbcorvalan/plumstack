@@ -1,7 +1,7 @@
 # Local development services. Start with `pnpm db:up`, stop with `pnpm db:down`.
 # Values come from `.env` (copied from `.env.example`); the defaults after `:-`
 # are used when a variable is missing.
-name: reference-app
+name: __PROJECT_NAME__
 
 services:
   postgres:

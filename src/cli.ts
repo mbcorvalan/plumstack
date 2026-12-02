@@ -1,0 +1,136 @@
+#!/usr/bin/env node
+import { readFileSync } from "node:fs";
+import { parseArgs } from "node:util";
+import * as p from "@clack/prompts";
+import pc from "picocolors";
+import { DestinationExistsError, generateProject } from "./generate-project.ts";
+import { STACK_LABELS, STACKS, type Stack } from "./templates.ts";
+import { checkDestination, validateProjectName } from "./validate-name.ts";
+
+const { version } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as {
+  version: string;
+};
+
+const HELP = `
+Usage: create-plumstack [project-name] [options]
+
+Generates a full-stack app: Next.js + PostgreSQL + a Node.js API.
+
+Options:
+  --stack <fastify|express>   API framework
+  --claude / --no-claude      Include the optional Claude integration
+  -h, --help                  Show this help
+  -v, --version               Show the version
+
+Examples:
+  pnpm create plumstack my-app
+  pnpm create plumstack my-app --stack express --no-claude
+`;
+
+/** Thrown for problems the user can fix: printed without a stack trace. */
+class UserError extends Error {}
+
+async function main(): Promise<void> {
+  const { values, positionals } = parseArgs({
+    allowPositionals: true,
+    allowNegative: true, // enables --no-claude
+    options: {
+      stack: { type: "string" },
+      claude: { type: "boolean" },
+      help: { type: "boolean", short: "h" },
+      version: { type: "boolean", short: "v" },
+    },
+  });
+
+  if (values.help) return void console.log(HELP.trim());
+  if (values.version) return void console.log(version);
+  if (positionals.length > 1) throw new UserError("Pass a single project name (e.g. my-app).");
+
+  const interactive = process.stdin.isTTY && process.stdout.isTTY;
+  const parentDir = process.cwd();
+
+  p.intro(`${pc.bgMagenta(pc.black(" plumstack "))} ${pc.dim(`v${version}`)}`);
+
+  // 1. Project name: argument or prompt.
+  let projectName = positionals[0];
+  if (projectName === undefined) {
+    if (!interactive) throw new UserError("Pass a project name, e.g. create-plumstack my-app");
+    projectName = await ask(
+      p.text({
+        message: "Project name",
+        placeholder: "my-app",
+        validate: (value) => validateProjectName(value ?? "") ?? checkDestination(parentDir, value ?? ""),
+      }),
+    );
+  }
+  const nameError = validateProjectName(projectName) ?? checkDestination(parentDir, projectName);
+  if (nameError) throw new UserError(nameError);
+
+  // 2. Stack: --stack or prompt.
+  let stack = values.stack as Stack | undefined;
+  if (stack !== undefined && !STACKS.includes(stack)) {
+    throw new UserError(`Unknown stack "${stack}". Use one of: ${STACKS.join(", ")}.`);
+  }
+  if (stack === undefined) {
+    if (!interactive) throw new UserError(`Pass --stack (${STACKS.join(" or ")}).`);
+    stack = await ask(
+      p.select<Stack>({
+        message: "Stack",
+        options: STACKS.map((value) => ({ value, label: STACK_LABELS[value] })),
+      }),
+    );
+  }
+
+  // 3. Claude: --claude / --no-claude or prompt.
+  let includeClaude = values.claude;
+  if (includeClaude === undefined) {
+    if (!interactive) throw new UserError("Pass --claude or --no-claude.");
+    includeClaude = await ask(p.confirm({ message: "Include the Claude integration?", initialValue: false }));
+  }
+
+  // 4. Generate.
+  const spinner = p.spinner();
+  spinner.start(`Creating ${projectName}`);
+  try {
+    await generateProject({ projectName, stack, includeClaude, parentDir });
+  } catch (error) {
+    spinner.error("Nothing was created.");
+    if (error instanceof DestinationExistsError) throw new UserError(error.message);
+    throw error;
+  }
+  spinner.stop(`Project created in ./${projectName}`);
+
+  // 5. Next steps (plain text, readable without colors).
+  p.note(
+    [
+      `cd ${projectName}`,
+      `Copy-Item .env.example .env   ${pc.dim("# bash: cp .env.example .env")}`,
+      "pnpm install --frozen-lockfile",
+      "pnpm db:up",
+      "pnpm db:migrate",
+      "pnpm dev",
+    ].join("\n"),
+    "Next steps",
+  );
+  p.outro(`Stack: ${STACK_LABELS[stack]} · Claude: ${includeClaude ? "yes" : "no"}`);
+}
+
+/** Awaits a prompt; Ctrl+C / Esc cancels the whole run cleanly. */
+async function ask<T>(prompt: Promise<T | symbol>): Promise<Exclude<T, symbol>> {
+  const answer = await prompt;
+  if (p.isCancel(answer)) {
+    p.cancel("Cancelled. Nothing was created.");
+    process.exit(1);
+  }
+  return answer as Exclude<T, symbol>;
+}
+
+main().catch((error: unknown) => {
+  if (error instanceof UserError || (error as { code?: string }).code?.startsWith("ERR_PARSE_ARGS")) {
+    p.cancel((error as Error).message);
+  } else {
+    p.cancel("Something went wrong. Nothing was created.");
+    console.error(error);
+  }
+  process.exit(1);
+});

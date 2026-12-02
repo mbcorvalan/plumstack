@@ -1,10 +1,44 @@
 {
   "name": "create-plumstack",
-  "version": "0.0.0",
-  "private": true,
-  "description": "CLI that generates a full-stack app with Next.js, PostgreSQL and Fastify or Express",
+  "version": "0.1.0",
+  "description": "Generate a full-stack app with Next.js, PostgreSQL and your preferred Node.js API (Fastify or Express)",
+  "type": "module",
+  "bin": {
+    "create-plumstack": "dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "templates"
+  ],
   "packageManager": "pnpm@10.24.0",
   "engines": {
     "node": ">=24 <25"
+  },
+  "scripts": {
+    "build": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\" && tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "lockfiles": "node scripts/update-lockfiles.ts",
+    "create": "node src/cli.ts"
+  },
+  "keywords": [
+    "cli",
+    "create",
+    "nextjs",
+    "fastify",
+    "express",
+    "postgresql",
+    "prisma",
+    "monorepo"
+  ],
+  "dependencies": {
+    "@clack/prompts": "1.9.0",
+    "picocolors": "1.1.1"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.4",
+    "typescript": "5.9.3",
+    "vitest": "5.1.2"
   }
 }

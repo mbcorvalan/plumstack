@@ -1,0 +1,9 @@
+# The generator is a single package. `templates/` holds project files that are
+# copied, not installed, so it is deliberately NOT part of this workspace.
+packages: []
+
+savePrefix: ''
+engineStrict: true
+
+onlyBuiltDependencies:
+  - esbuild

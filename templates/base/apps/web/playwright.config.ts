@@ -34,7 +34,6 @@ const E2E_WEB_PORT = 3200;
 /**
  * Builds the E2E config for one API implementation. The browser tests are the
  * same for every stack; only the API server Playwright starts changes.
- * `playwright.express.config.ts` reuses this with "@app/api-express".
  */
 export function createE2EConfig(apiPackage: string) {
   return defineConfig({
