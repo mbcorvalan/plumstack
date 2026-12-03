@@ -1,17 +1,15 @@
 name: CI
 
 on:
-  # Changes that only touch the generator's own docs or images don't need the full matrix.
+  # Pushes that only touch the generator's own docs or images don't need the full matrix.
+  # Pull requests always run: "All checks passed" is required to merge, and a skipped
+  # workflow would leave it pending forever.
   push:
     paths-ignore:
       - "docs/**"
       - "README.md"
       - "LICENSE"
   pull_request:
-    paths-ignore:
-      - "docs/**"
-      - "README.md"
-      - "LICENSE"
 
 permissions:
   contents: read
@@ -29,9 +27,9 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest]
     steps:
-      - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6 # version from "packageManager" in package.json
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1, version from "packageManager" in package.json
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           cache: pnpm
@@ -53,9 +51,9 @@ jobs:
         os: [ubuntu-latest, windows-latest]
         variant: [fastify, fastify-claude, express, express-claude, fastify-minimal, fastify-claude-minimal, express-minimal, express-claude-minimal]
     steps:
-      - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           cache: pnpm
@@ -86,3 +84,15 @@ jobs:
       - name: Verify (external PostgreSQL)
         if: runner.os == 'Windows'
         run: pnpm verify --variant ${{ matrix.variant }} --external-db
+
+  # The one check branch protection requires, so the matrix can change without
+  # updating the repository settings.
+  all-checks:
+    name: All checks passed
+    if: always()
+    needs: [generator, variants]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fail if any job failed or was cancelled
+        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        run: exit 1
