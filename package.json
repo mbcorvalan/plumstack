@@ -2,6 +2,16 @@
   "name": "create-plumstack",
   "version": "0.1.0",
   "description": "Generate a full-stack app with Next.js, PostgreSQL and your preferred Node.js API (Fastify or Express)",
+  "license": "MIT",
+  "author": "mbcorvalan (https://github.com/mbcorvalan)",
+  "homepage": "https://github.com/mbcorvalan/plumstack#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mbcorvalan/plumstack.git"
+  },
+  "bugs": {
+    "url": "https://github.com/mbcorvalan/plumstack/issues"
+  },
   "type": "module",
   "bin": {
     "create-plumstack": "dist/cli.js"
@@ -20,7 +30,6 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "lockfiles": "node scripts/update-lockfiles.ts",
-    "create": "node src/cli.ts",
     "verify": "node scripts/verify-variants.ts"
   },
   "keywords": [
@@ -31,7 +40,14 @@
     "express",
     "postgresql",
     "prisma",
-    "monorepo"
+    "monorepo",
+    "typescript",
+    "scaffold",
+    "starter",
+    "template",
+    "playwright",
+    "docker",
+    "claude"
   ],
   "dependencies": {
     "@clack/prompts": "1.9.0",
