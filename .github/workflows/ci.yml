@@ -1,8 +1,17 @@
 name: CI
 
 on:
+  # Changes that only touch the generator's own docs or images don't need the full matrix.
   push:
+    paths-ignore:
+      - "docs/**"
+      - "README.md"
+      - "LICENSE"
   pull_request:
+    paths-ignore:
+      - "docs/**"
+      - "README.md"
+      - "LICENSE"
 
 permissions:
   contents: read
