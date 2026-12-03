@@ -60,6 +60,8 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   // Don't advertise the framework in an X-Powered-By header.
   poweredByHeader: false,
+  // `pnpm dev` in GitHub Codespaces is opened through a *.app.github.dev address (.devcontainer/).
+  allowedDevOrigins: ["*.app.github.dev"],
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
   },

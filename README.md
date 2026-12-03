@@ -56,6 +56,7 @@ A pnpm monorepo that passes its own checks from the first command, so you start 
 | **API reference** | An OpenAPI 3.1 document (`/api/openapi.json`) built from those contracts, and an `/api-docs` page that shows every route |
 | **Tests** | Vitest unit and integration tests against a real database, and Playwright end-to-end tests in a browser |
 | **Quality** | `pnpm check` runs typecheck, lint, tests and the production build |
+| **Dev Container** | `.devcontainer/` for VS Code and GitHub Codespaces: Node.js, pnpm, Docker and the database ready, with nothing to install locally |
 | **CI** | A GitHub Actions workflow that runs the checks and the E2E tests against PostgreSQL on every push and pull request, with no secrets to set up |
 | **Production** | A multi-stage `Dockerfile` (api, web, migrate; the API ships as one bundled file, without `node_modules`), `compose.prod.yaml` and a deploy guide; optional app password and an internal token between web and API |
 | **Docs for you and your AI assistant** | `README.md`, plus `AGENTS.md` / `CLAUDE.md` with the architecture, the conventions and step-by-step guides to add a feature |

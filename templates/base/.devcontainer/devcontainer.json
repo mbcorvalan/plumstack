@@ -1,0 +1,35 @@
+// Dev Container for VS Code ("Reopen in Container") and GitHub Codespaces:
+// Node.js 24, pnpm and Docker (for PostgreSQL), installed and migrated, ready for `pnpm dev`.
+// See "Dev Container and Codespaces" in README.md.
+{
+  "name": "__PROJECT_NAME__",
+  // Node.js 24 on Debian 12 (bookworm), the version in .nvmrc. Docker-in-Docker needs bookworm.
+  "image": "mcr.microsoft.com/devcontainers/javascript-node:5-24-bookworm",
+  "features": {
+    // Docker inside the container, so `pnpm db:up` starts PostgreSQL from compose.yaml as on your machine.
+    "ghcr.io/devcontainers/features/docker-in-docker:2": {}
+  },
+  "containerEnv": {
+    "COREPACK_ENABLE_DOWNLOAD_PROMPT": "0"
+  },
+  "forwardPorts": [3000],
+  "portsAttributes": {
+    "3000": { "label": "Web app", "onAutoForward": "openBrowser" },
+    "4000": { "label": "API", "onAutoForward": "silent" },
+    "5432": { "label": "PostgreSQL", "onAutoForward": "silent" }
+  },
+  // Once, when the container is created: pnpm, .env, dependencies, database, browser for E2E.
+  "postCreateCommand": "bash .devcontainer/setup.sh",
+  // Every time it starts: PostgreSQL (the data stays in a Docker volume).
+  "postStartCommand": "pnpm db:up",
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "dbaeumer.vscode-eslint",
+        "Prisma.prisma",
+        "bradlc.vscode-tailwindcss",
+        "ms-playwright.playwright"
+      ]
+    }
+  }
+}

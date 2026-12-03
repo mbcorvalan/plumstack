@@ -11,6 +11,7 @@ Generated with [create-plumstack](https://www.npmjs.com/package/create-plumstack
 
 - [Requirements](#requirements)
 - [Quick start](#quick-start)
+- [Dev Container and Codespaces](#dev-container-and-codespaces)
 - [Try it](#try-it)
 - [Commands](#commands)
 - [Environment variables](#environment-variables)
@@ -36,6 +37,15 @@ pnpm db:up                         # start PostgreSQL and wait until it's health
 pnpm db:migrate                    # apply the migrations
 pnpm dev                           # web on http://localhost:3000, API on http://127.0.0.1:4000
 ```
+
+## Dev Container and Codespaces
+
+Prefer not to install anything? `.devcontainer/` describes a ready-made environment with Node.js 24, pnpm and Docker:
+
+- **GitHub Codespaces:** on the repository page, **Code → Codespaces → Create codespace**. Everything runs in the cloud, in the browser.
+- **VS Code:** with Docker running and the Dev Containers extension installed, run **Dev Containers: Reopen in Container**.
+
+When the container is created, `.devcontainer/setup.sh` creates `.env`, installs the dependencies, starts PostgreSQL, applies the migrations and installs the browser for the E2E tests. Then run `pnpm dev` and open the forwarded port 3000. Every command in this README works the same inside it.
 
 ## Try it
 
@@ -135,6 +145,7 @@ packages/
   api-core/       Route handlers, body parsing, config, protection and the shared HTTP test suite
   contracts/      Zod schemas and types shared by the web app and the API
   database/       Prisma schema, migrations and data operations
+.devcontainer/    Dev Container / Codespaces environment
 .github/          CI: checks and E2E on every push and pull request (GitHub Actions)
 scripts/          new-feature.ts (pnpm new:feature)
 docker/           PostgreSQL init script (creates the app_test database)
