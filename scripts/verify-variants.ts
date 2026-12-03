@@ -12,6 +12,8 @@
  *                      (CI on Windows, where Linux containers aren't available); skips db:up/down
  *   --skip-e2e         Skip Playwright
  *   --docker           Also build the production images and run them with compose.prod.yaml
+ *   --scan             With --docker: scan the api and web images with Trivy (in a container) and
+ *                      fail on HIGH/CRITICAL vulnerabilities that have a fix
  *   --keep             Keep the generated projects (and their database) for inspection
  */
 import { spawn, spawnSync, type SpawnSyncOptions } from "node:child_process";
@@ -29,7 +31,8 @@ const REPO_ROOT = fileURLToPath(new URL("..", import.meta.url));
 const SMOKE_WEB_PORT = 3100;
 const SMOKE_API_PORT = 4100;
 const DOCKER_WEB_PORT = 3150;
-
+// Pinned by digest, so the scanner can't change under the same tag. Keep in sync with docs/deploy.md.
+const TRIVY_IMAGE = "aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36";
 
 const { values } = parseArgs({
   options: {
@@ -37,11 +40,16 @@ const { values } = parseArgs({
     "external-db": { type: "boolean", default: false },
     "skip-e2e": { type: "boolean", default: false },
     docker: { type: "boolean", default: false },
+    scan: { type: "boolean", default: false },
     keep: { type: "boolean", default: false },
   },
 });
 
 const variants = allVariants().filter((v) => !values.variant || values.variant.includes(variantName(v)));
+if (values.scan && !values.docker) {
+  console.error("--scan needs --docker (it scans the production images).");
+  process.exit(1);
+}
 if (variants.length === 0) {
   console.error(`No variant matches. Use: ${allVariants().map(variantName).join(", ")}`);
   process.exit(1);
@@ -110,7 +118,7 @@ async function verifyVariant(variant: ProjectOptions, name: string, tarball: str
     }
 
     if (variant.includeClaude) await checkAiCheckWithoutKey(projectDir, env);
-    if (values.docker) await dockerTest(projectDir, env, variant.includeExample);
+    if (values.docker) await dockerTest(projectDir, name, env, variant.includeExample);
   } finally {
     if (!values["external-db"] && !values.keep) {
       spawnSync("pnpm db:down --volumes", { cwd: projectDir, shell: true, stdio: "inherit" });
@@ -144,12 +152,14 @@ async function smokeTest(projectDir: string, env: NodeJS.ProcessEnv, withContact
 }
 
 /** Builds the production images and runs the whole stack like `pnpm prod:up` does. */
-async function dockerTest(projectDir: string, env: NodeJS.ProcessEnv, withContacts: boolean): Promise<void> {
+async function dockerTest(projectDir: string, name: string, env: NodeJS.ProcessEnv, withContacts: boolean): Promise<void> {
   const dockerEnv = { ...env, WEB_PORT: String(DOCKER_WEB_PORT) };
   try {
     // --wait returns once postgres, api and web pass their health checks (and migrate exited 0).
     run("pnpm prod:up", projectDir, { env: dockerEnv });
     await exerciseApi(`http://127.0.0.1:${DOCKER_WEB_PORT}/api`, withContacts);
+    run(`docker image ls ${name}-prod-api --format "api image: {{.Size}}"`, projectDir);
+    if (values.scan) for (const service of ["api", "web"]) scanImage(`${name}-prod-${service}`, projectDir);
   } finally {
     spawnSync("docker compose --file compose.prod.yaml down --volumes --rmi local", {
       cwd: projectDir,
@@ -158,6 +168,15 @@ async function dockerTest(projectDir: string, env: NodeJS.ProcessEnv, withContac
       env: dockerEnv,
     });
   }
+}
+
+/** Fails if Trivy finds a HIGH or CRITICAL vulnerability with a fixed version in the image. */
+function scanImage(image: string, cwd: string): void {
+  run(
+    `docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v plumstack-trivy-cache:/root/.cache ${TRIVY_IMAGE} ` +
+      `image --quiet --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 ${image}`,
+    cwd,
+  );
 }
 
 /** Health, plus create, duplicate, invalid input and list with the example, through the web app's /api proxy. */

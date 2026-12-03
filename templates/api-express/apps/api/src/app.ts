@@ -10,6 +10,7 @@ import {
   handleUnexpectedError,
   isJsonContentType,
   isStreamResult,
+  openApiRoute,
   queryString,
   REQUEST_ID_HEADER,
   requestIdFrom,
@@ -104,7 +105,8 @@ export function buildApp({ db, logger = false, routes = featureRoutes, rateLimit
     send(res, await handleHealth(db));
   });
 
-  for (const route of routes) {
+  // The feature routes, plus GET /api/openapi.json describing them (see api-core openapi.ts).
+  for (const route of [...routes, openApiRoute(routes)]) {
     const register = { GET: app.get, POST: app.post, PATCH: app.patch, DELETE: app.delete }[route.method].bind(app);
     register(route.path, async (req, res) => {
       // Closing early (client gone) aborts the route's work, e.g. a Claude call.

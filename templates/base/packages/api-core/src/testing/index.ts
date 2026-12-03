@@ -188,6 +188,21 @@ export function describeApiContract(apiName: string, startServer: StartServer): 
       });
     });
 
+    describe("GET /api/openapi.json", () => {
+      it("describes /api/health and every mounted route", async () => {
+        const response = await fetch(url("/api/openapi.json"));
+
+        expect(response.status).toBe(200);
+        expect(response.headers.get("content-type")).toMatch(/^application\/json/);
+        const document = (await response.json()) as { openapi: string; paths: Record<string, Record<string, unknown>> };
+        expect(document.openapi).toBe("3.1.0");
+        expect(Object.keys(document.paths)).toEqual(
+          expect.arrayContaining(["/api/health", "/api/probe", "/api/probe/echo", "/api/probe/items/{id}"]),
+        );
+        expect(Object.keys(document.paths["/api/probe/echo"]!)).toEqual(["post"]);
+      });
+    });
+
     describe("request ids", () => {
       const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 

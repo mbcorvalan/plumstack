@@ -29,6 +29,7 @@ Key rules:
 - **Behavior lives in `api-core`, not in `apps/api`.** The adapter stays thin, so status codes and bodies don't depend on the framework.
 - **Errors have one shape:** `{ "error": { "code", "message", "fields"? } }` with codes from `ApiErrorCode` in contracts.
 - **The browser only talks to Next.js** (same origin). Server-only settings (database URL, API URL, any secret) never go in `NEXT_PUBLIC_*` variables.
+- **Routes document themselves:** a route's optional `docs` field (summary, tag, `params`/`query`/`body` and responses as the same Zod contracts) feeds `GET /api/openapi.json` (`packages/api-core/src/openapi.ts`) and the /api-docs page. Fill it in for every new route.
 - **Self-contained features plug in through two registries:** routes in `apps/api/src/features.ts` (a framework-free `Route` from `packages/api-core/src/routes.ts`, mounted by both adapters, streaming supported) and panels in `apps/web/src/features.tsx`. E2E-only API settings go in `apps/web/e2e/servers.ts`.
 - **Protection is framework-free too:** `createRequestGuard` in `packages/api-core/src/guard.ts` applies the rate limit and the optional internal token before any route (`/api/health` is always open); both adapters call it first. The optional password for the whole app is `apps/web/src/proxy.ts`. Production images and settings: `Dockerfile`, `compose.prod.yaml`, [docs/deploy.md](docs/deploy.md).
 - **The database enforces invariants** (e.g. unique values). Code translates constraint errors (Prisma `P2002` → a domain error → HTTP 409) instead of checking first.
@@ -243,7 +244,7 @@ import { taskRoutes } from "@app/api-core";
 featureRoutes.push(...taskRoutes);
 ```
 
-Errors you don't handle (e.g. the database going down) become the standard 500 / 503 responses on their own.
+Errors you don't handle (e.g. the database going down) become the standard 500 / 503 responses on their own. To show the routes at /api-docs, add a `docs` field to each one (`pnpm new:feature` writes it), e.g. on the POST route: `docs: { summary: "Create a task", tag: "Tasks", body: CreateTaskInput, responses: { 201: { description: "The new task", schema: Task } } }`.
 
 **4. Tests** against the real __API_FRAMEWORK__ server and the `app_test` database:
 

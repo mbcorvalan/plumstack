@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { ConnectionStatus } from "@/components/connection-status";
 import { GettingStarted } from "@/components/getting-started";
 import { featurePanels } from "@/features";
@@ -8,7 +9,12 @@ export default function Home() {
       <header className="flex flex-col gap-4 border-b border-lavender/15 pb-6">
         <div>
           <h1 className="text-3xl font-semibold tracking-tight">__PROJECT_NAME__</h1>
-          <p className="mt-1 text-warm/70">Next.js → __API_FRAMEWORK__ API → PostgreSQL</p>
+          <p className="mt-1 text-warm/70">
+            Next.js → __API_FRAMEWORK__ API → PostgreSQL ·{" "}
+            <Link href="/api-docs" className="text-lavender hover:underline">
+              API reference
+            </Link>
+          </p>
         </div>
         <ConnectionStatus />
       </header>

@@ -163,3 +163,12 @@ test("shows field errors for invalid input", async ({ page }) => {
   await expect(page.getByText("Enter a valid email address")).toBeVisible();
   await expect(page.getByText("No contacts yet")).toBeVisible();
 });
+
+test("the API reference documents the contacts routes", async ({ page }) => {
+  await page.goto("/api-docs");
+
+  const contacts = page.getByRole("region", { name: "Contacts" });
+  await expect(contacts.getByTestId("api-endpoint")).toHaveCount(4);
+  await expect(contacts).toContainText("Create a contact");
+  await expect(contacts).toContainText("name: string (1–100)");
+});

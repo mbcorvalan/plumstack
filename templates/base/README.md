@@ -79,6 +79,10 @@ curl -X DELETE http://localhost:3000/api/contacts/<id>
 
 Any route except `/api/health` can also answer 429 (too many requests, with a `retry-after` header) and, when `API_INTERNAL_TOKEN` is set, 401 to requests that don't come through the web app. Errors always have the shape `{ "error": { "code", "message", "fields"? } }`.
 
+### API reference
+
+Open http://localhost:3000/api-docs for every route with its parameters, body and responses. The page reads `GET /api/openapi.json`, an [OpenAPI 3.1](https://spec.openapis.org/oas/v3.1.0) document the API builds from the same Zod contracts it validates with, so it can't fall out of date. Import that URL into Postman, Insomnia or Bruno, or generate a client from it. To document a new route, give it a `docs` field (see `packages/api-core/src/openapi.ts`); `pnpm new:feature` does it for you.
+
 ## Commands
 
 Run them from the project root.

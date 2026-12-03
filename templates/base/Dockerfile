@@ -33,29 +33,32 @@ FROM build AS migrate
 USER node
 CMD ["pnpm", "db:migrate"]
 
-# --- api-deps: only the production dependencies of the API and its workspace packages ---
-FROM build AS api-deps
-RUN rm -rf node_modules apps/*/node_modules packages/*/node_modules \
- && pnpm install --offline --frozen-lockfile --prod --ignore-scripts --filter "@app/api..."
+# --- runtime: what the api and web images start from ---
+# Takes Alpine security fixes released after the Node.js image was built, and removes the
+# package managers (npm, corepack, yarn): the servers never use them, and they only add
+# code with its own vulnerabilities. See "Scanning the images" in docs/deploy.md.
+FROM ${NODE_IMAGE} AS runtime
+RUN apk upgrade --no-cache \
+ && rm -rf /usr/local/lib/node_modules /usr/local/bin/npm /usr/local/bin/npx \
+    /usr/local/bin/corepack /usr/local/bin/yarn /usr/local/bin/yarnpkg /opt/yarn-*
 
 # --- api: the HTTP API ---
-FROM ${NODE_IMAGE} AS api
+# `pnpm build` bundles the API and its production dependencies into one file
+# (apps/api/scripts/bundle.ts), so the image needs no node_modules.
+FROM runtime AS api
 ENV NODE_ENV=production \
     API_HOST=0.0.0.0 \
     API_PORT=4000
 WORKDIR /app
-COPY --from=api-deps /app/package.json ./
-COPY --from=api-deps /app/node_modules ./node_modules
-COPY --from=api-deps /app/packages ./packages
-COPY --from=api-deps /app/apps/api ./apps/api
+COPY --from=build /app/apps/api/dist/bundle/server.mjs ./
 USER node
 EXPOSE 4000
 HEALTHCHECK --interval=10s --timeout=3s --start-period=10s --retries=3 \
   CMD node -e "fetch('http://127.0.0.1:' + process.env.API_PORT + '/api/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
-CMD ["node", "apps/api/dist/server.js"]
+CMD ["node", "server.mjs"]
 
 # --- web: the Next.js server ---
-FROM ${NODE_IMAGE} AS web
+FROM runtime AS web
 ENV NODE_ENV=production \
     NEXT_TELEMETRY_DISABLED=1 \
     HOSTNAME=0.0.0.0 \

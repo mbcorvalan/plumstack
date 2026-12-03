@@ -103,7 +103,7 @@ export const ${n.pascal}List = z.object({ ${n.camelPlural}: z.array(${n.pascal})
 export type ${n.pascal}List = z.infer<typeof ${n.pascal}List>;
 `,
 
-    [`packages/api-core/src/${n.kebabPlural}.ts`]: `import { Create${n.pascal}Input, toValidationError, type ${n.pascal} } from "@app/contracts";
+    [`packages/api-core/src/${n.kebabPlural}.ts`]: `import { Create${n.pascal}Input, ${n.pascal}, ${n.pascal}List, toValidationError } from "@app/contracts";
 import { create${n.pascal}, list${n.pascalPlural}, type ${n.pascal} as ${n.pascal}Record } from "@app/database";
 import { parseJsonBody } from "./body.ts";
 import { handleInvalidBody } from "./handlers.ts";
@@ -120,6 +120,11 @@ export const ${n.camel}Routes: Route[] = [
     method: "GET",
     path: "/api/${n.kebabPlural}",
     handle: async (db) => ({ status: 200, body: { ${n.camelPlural}: (await list${n.pascalPlural}(db)).map(to${n.pascal}) } }),
+    docs: {
+      summary: "List ${n.labelPlural.toLowerCase()}, newest first",
+      tag: "${n.labelPlural}",
+      responses: { 200: { description: "The newest ${n.labelPlural.toLowerCase()}", schema: ${n.pascal}List } },
+    },
   },
   {
     method: "POST",
@@ -130,6 +135,15 @@ export const ${n.camel}Routes: Route[] = [
       const parsed = Create${n.pascal}Input.safeParse(json.value);
       if (!parsed.success) return { status: 400, body: toValidationError(parsed.error) };
       return { status: 201, body: to${n.pascal}(await create${n.pascal}(db, parsed.data)) };
+    },
+    docs: {
+      summary: "Create a ${n.label.toLowerCase()}",
+      tag: "${n.labelPlural}",
+      body: Create${n.pascal}Input,
+      responses: {
+        201: { description: "The new ${n.label.toLowerCase()}", schema: ${n.pascal} },
+        400: { description: "Invalid body (see error.fields)" },
+      },
     },
   },
 ];

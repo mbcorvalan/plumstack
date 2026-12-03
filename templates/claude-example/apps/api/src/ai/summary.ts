@@ -10,8 +10,8 @@ import { RateLimiter, rateLimited, type HttpResult, type Route, type StreamResul
 import {
   NDJSON_CONTENT_TYPE,
   SUMMARY_MAX_CONTACTS,
+  SummaryEvent,
   type ApiError,
-  type SummaryEvent,
 } from "@app/contracts";
 import { listContacts, type Contact, type Database } from "@app/database";
 import {
@@ -72,6 +72,20 @@ export function contactsSummaryRoute(options: SummaryRouteOptions = {}): Route {
   return {
     method: "POST",
     path: SUMMARY_PATH,
+    docs: {
+      summary: "Summarize the newest contacts with Claude",
+      description:
+        `Claude reads the newest ${SUMMARY_MAX_CONTACTS} contacts and streams a short overview as NDJSON: ` +
+        "one event per line, ending with exactly one done or error event.",
+      tag: "Claude",
+      responses: {
+        200: { description: "A stream of events, one JSON object per line", schema: SummaryEvent, contentType: "application/x-ndjson" },
+        429: { description: "Too many summaries; see Retry-After" },
+        502: { description: "Claude returned an error (UPSTREAM_ERROR)" },
+        503: { description: "ANTHROPIC_API_KEY is not set (FEATURE_NOT_CONFIGURED)" },
+        504: { description: "Claude didn't answer in time (UPSTREAM_TIMEOUT)" },
+      },
+    },
     async handle(db, request) {
       // Read the settings now, not at startup: without a key the rest of the API still works.
       let config: ClaudeConfig;

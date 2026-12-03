@@ -1,5 +1,6 @@
 import type { Database } from "@app/database";
 import type { HttpResult } from "./handlers.ts";
+import type { RouteDocs } from "./openapi.ts";
 
 /**
  * A route defined once and mounted by both frameworks (see `apps/api/src/features.ts`).
@@ -11,6 +12,8 @@ export interface Route {
   /** Express/Fastify path syntax, e.g. "/api/things/:id". */
   path: string;
   handle(db: Database, request: RouteRequest): Promise<HttpResult<unknown> | StreamResult>;
+  /** What it accepts and returns, for the API docs (see openapi.ts). */
+  docs?: RouteDocs;
 }
 
 export interface RouteRequest {

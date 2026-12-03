@@ -14,6 +14,7 @@ import {
   handleNotFound,
   handleUnexpectedError,
   isStreamResult,
+  openApiRoute,
   queryString,
   REQUEST_ID_HEADER,
   requestIdFrom,
@@ -94,7 +95,8 @@ export function buildApp({
   const routeNotFound = (request: FastifyRequest, reply: FastifyReply) =>
     send(reply, handleNotFound(request.method, request.url));
 
-  for (const route of routes) {
+  // The feature routes, plus GET /api/openapi.json describing them (see api-core openapi.ts).
+  for (const route of [...routes, openApiRoute(routes)]) {
     app.route({
       method: route.method,
       url: route.path,

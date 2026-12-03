@@ -16,7 +16,7 @@ The `Dockerfile` builds three images from the same source:
 
 | Target | What it does | Command |
 | --- | --- | --- |
-| `api` | Runs the compiled API with production dependencies only, as the unprivileged `node` user | `node apps/api/dist/server.js` |
+| `api` | Runs the API bundled into one file with its production dependencies (no `node_modules`), as the unprivileged `node` user | `node server.mjs` |
 | `web` | Runs the Next.js [standalone](https://nextjs.org/docs/app/api-reference/config/next-config-js/output) server, as `node` | `node apps/web/server.js` |
 | `migrate` | Applies pending Prisma migrations, then exits | `pnpm db:migrate` |
 
@@ -97,6 +97,16 @@ Limits of the rate limit, to know before you scale:
 - **It is in memory, per API process.** With two API instances each allows the full limit, and a restart resets the counts. For several instances, move the counters to a shared store such as Redis (replace `RateLimiter` in `packages/api-core/src/rate-limit.ts`), or use your platform's or proxy's rate limiting.
 - **The client is identified by the last address in `X-Forwarded-For`.** Next.js keeps that header when the request already has it, and otherwise fills it with the connection's address. Behind a reverse proxy that sets it (Caddy and most platforms do), that is the visitor's address. Behind one that doesn't, it is the proxy's, and all visitors share one limit. Make sure only the proxy can reach the web app, and **never expose the API directly**: in both cases a client could otherwise send any `X-Forwarded-For` value and get a fresh limit each time.
 
+## Scanning the images
+
+[Trivy](https://trivy.dev) lists known vulnerabilities in an image's operating system packages and Node.js dependencies. Run it after `pnpm prod:up` (it reads the local images through the Docker socket):
+
+```bash
+docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.77.0   image --severity HIGH,CRITICAL --ignore-unfixed __PROJECT_NAME__-prod-api
+```
+
+Do the same for `__PROJECT_NAME__-prod-web`. `--ignore-unfixed` hides problems that have no fixed version yet. The api and web images already install Alpine's security fixes and leave out npm, corepack and yarn, so rebuilding them (`docker compose -f compose.prod.yaml build --pull --no-cache`) picks up new fixes. For the rest, update the dependency or the Node.js image tag in the `Dockerfile` (and `.nvmrc`). The `migrate` image contains the development tools, runs once and is never exposed, so it matters less.
+
 ## Checklist
 
 - [ ] Only the web app is public, behind HTTPS; the API and database are private.
@@ -104,6 +114,8 @@ Limits of the rate limit, to know before you scale:
 - [ ] Strong, unique `POSTGRES_PASSWORD` / database credentials, and backups enabled.
 - [ ] `API_INTERNAL_TOKEN` set to the same value on api and web.
 - [ ] `AUTH_USERNAME` / `AUTH_PASSWORD` set, unless the app is meant to be public.
+- [ ] The API reference (`/api-docs`, `/api/openapi.json`) is fine to show: it lists every route, and only the password above hides it. To remove it, delete `apps/web/src/app/api-docs/` and `openApiRoute(routes)` in `apps/api/src/app.ts`.
 - [ ] Migrations run before each new API version.
 - [ ] Health checks configured on `/api/health`.
+- [ ] Images scanned (see "Scanning the images") and rebuilt when the Node.js image or a dependency gets a security fix.
 - [ ] Secrets in the platform's secret store, not in the image or the repository.
