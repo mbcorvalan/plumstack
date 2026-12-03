@@ -10,6 +10,7 @@ import type { ApiError } from "@app/contracts";
  */
 
 const DEFAULT_API_URL = "http://127.0.0.1:4000";
+/** How long the API may take to start answering. A streamed body may then take longer. */
 const TIMEOUT_MS = 10_000;
 
 async function forward(request: Request, context: RouteContext<"/api/[...path]">): Promise<Response> {
@@ -25,28 +26,38 @@ async function forward(request: Request, context: RouteContext<"/api/[...path]">
 
   const hasBody = request.method !== "GET" && request.method !== "HEAD";
 
+  // The timeout only covers waiting for the API's response headers, so a long streamed
+  // body isn't cut off. If the browser goes away, the API request is cancelled too.
+  const headersTimeout = new AbortController();
+  const timer = setTimeout(() => headersTimeout.abort(), TIMEOUT_MS);
+
   try {
     const response = await fetch(target, {
       method: request.method,
       headers,
       body: hasBody ? await request.arrayBuffer() : undefined,
-      signal: AbortSignal.timeout(TIMEOUT_MS),
+      signal: AbortSignal.any([headersTimeout.signal, request.signal]),
       cache: "no-store",
     });
 
     // Pass status and body through unchanged so the browser sees exactly what the API said.
     // A 204 (e.g. after DELETE) must not have a body or content type.
     if (response.status === 204) return new Response(null, { status: 204 });
-    return new Response(response.body, {
-      status: response.status,
-      headers: { "content-type": response.headers.get("content-type") ?? "application/json" },
+    const responseHeaders = new Headers({
+      "content-type": response.headers.get("content-type") ?? "application/json",
     });
+    // Streamed responses say "no-transform" so compression doesn't hold chunks back.
+    const cacheControl = response.headers.get("cache-control");
+    if (cacheControl) responseHeaders.set("cache-control", cacheControl);
+    return new Response(response.body, { status: response.status, headers: responseHeaders });
   } catch {
     // Connection refused, DNS failure or timeout: the API itself is unreachable.
     const body: ApiError = {
       error: { code: "API_UNAVAILABLE", message: "The API is not reachable. Is it running?" },
     };
     return Response.json(body, { status: 502 });
+  } finally {
+    clearTimeout(timer);
   }
 }
 

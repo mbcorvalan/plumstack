@@ -1,5 +1,6 @@
 import { ConnectionStatus } from "@/components/connection-status";
 import { Contacts } from "@/components/contacts";
+import { featurePanels } from "@/features";
 
 export default function Home() {
   return (
@@ -14,6 +15,9 @@ export default function Home() {
         <ConnectionStatus />
       </header>
       <Contacts />
+      {featurePanels.map((Panel, index) => (
+        <Panel key={index} />
+      ))}
     </main>
   );
 }

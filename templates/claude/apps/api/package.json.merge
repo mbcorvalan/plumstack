@@ -3,6 +3,7 @@
     "ai:check": "tsx --conditions=development --env-file-if-exists=../../.env src/ai/run-check.ts"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "1.16.0"
+    "@anthropic-ai/sdk": "1.16.0",
+    "@app/contracts": "workspace:*"
   }
 }

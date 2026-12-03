@@ -62,6 +62,18 @@ export interface MessagesClient {
   };
 }
 
+/** The part of the SDK's streaming API this module uses. Tests pass a fake with the same shape. */
+export interface StreamingClient {
+  messages: {
+    stream(params: Anthropic.MessageStreamParams, options?: Anthropic.RequestOptions): ClaudeEventStream;
+  };
+}
+
+/** What `client.messages.stream()` returns: the events as they arrive, then the whole message. */
+export interface ClaudeEventStream extends AsyncIterable<Anthropic.MessageStreamEvent> {
+  finalMessage(): Promise<Anthropic.Message>;
+}
+
 /** The full SDK client (also usable for tools, streaming and structured outputs; see docs/claude.md). */
 export function createClaudeClient(config: ClaudeConfig): Anthropic {
   // Retries (429, 5xx, network errors) are handled by the SDK.
@@ -113,4 +125,60 @@ export async function askClaude(client: MessagesClient, prompt: string, options:
     throw new ClaudeResponseError(`Claude returned no text (stop reason: ${response.stop_reason ?? "unknown"})`);
   }
   return text;
+}
+
+export interface StreamOptions extends AskOptions {
+  /** Stops the request early, e.g. when the browser that asked goes away. */
+  signal?: AbortSignal;
+}
+
+/**
+ * Streams an answer. Resolves once Claude has started answering, so connection, key and
+ * model errors are thrown here, before anything is sent to the browser. The returned
+ * generator yields the text as it arrives; it throws ClaudeResponseError if the answer
+ * ends in a refusal or is cut off, and ClaudeTimeoutError when `timeoutMs` (for the
+ * whole answer) runs out.
+ */
+export async function streamClaude(
+  client: StreamingClient,
+  prompt: string,
+  options: StreamOptions,
+): Promise<AsyncGenerator<string, void, undefined>> {
+  const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  const timeout = AbortSignal.timeout(timeoutMs);
+  const signal = options.signal ? AbortSignal.any([options.signal, timeout]) : timeout;
+  const normalize = (error: unknown) =>
+    timeout.aborted || error instanceof Anthropic.APIConnectionTimeoutError ? new ClaudeTimeoutError(timeoutMs) : error;
+
+  const stream = client.messages.stream(
+    {
+      model: options.model,
+      max_tokens: options.maxTokens ?? 16_000,
+      ...(options.system ? { system: options.system } : {}),
+      messages: [{ role: "user", content: prompt }],
+    },
+    { signal, timeout: timeoutMs },
+  );
+  const events = stream[Symbol.asyncIterator]();
+
+  let first: IteratorResult<Anthropic.MessageStreamEvent>;
+  try {
+    first = await events.next();
+  } catch (error) {
+    throw normalize(error);
+  }
+
+  return (async function* () {
+    try {
+      for (let result = first; !result.done; result = await events.next()) {
+        const event = result.value;
+        if (event.type === "content_block_delta" && event.delta.type === "text_delta") yield event.delta.text;
+      }
+      const message = await stream.finalMessage();
+      if (message.stop_reason === "refusal") throw new ClaudeResponseError("Claude declined to answer this request");
+      if (message.stop_reason === "max_tokens") throw new ClaudeResponseError("The answer was cut off (max_tokens)");
+    } catch (error) {
+      throw normalize(error);
+    }
+  })();
 }

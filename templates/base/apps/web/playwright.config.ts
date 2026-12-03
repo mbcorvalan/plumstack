@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { defineConfig, devices } from "@playwright/test";
+import { extraApiEnv } from "./e2e/servers";
 
 /**
  * End-to-end tests: a real browser drives the real web app, which talks to the
@@ -56,7 +57,12 @@ export function createE2EConfig(apiPackage: string) {
         command: `pnpm --filter ${apiPackage} exec tsx --conditions=development src/server.ts`,
         cwd: root,
         url: `http://127.0.0.1:${E2E_API_PORT}/api/health`,
-        env: { DATABASE_URL: testDatabaseUrl, API_HOST: "127.0.0.1", API_PORT: String(E2E_API_PORT) },
+        env: {
+          DATABASE_URL: testDatabaseUrl,
+          API_HOST: "127.0.0.1",
+          API_PORT: String(E2E_API_PORT),
+          ...extraApiEnv,
+        },
         reuseExistingServer: false,
         timeout: 60_000,
       },

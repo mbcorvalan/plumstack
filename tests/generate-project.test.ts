@@ -101,12 +101,29 @@ describe.each(allVariants())("$stack project, Claude: $includeClaude", ({ stack,
     expect(envExample).toContain("DATABASE_URL=");
   });
 
-  it("never mentions the Anthropic key in the web app", async () => {
+  it("never mentions the Anthropic key or SDK in web app code", async () => {
     const { projectDir } = await generateVariant();
+    // Code that runs in Next.js (and may reach the browser). The E2E setup in apps/web/e2e
+    // only points the API at a fake Claude server, so it's checked separately below.
+    const appCode = (await listFiles(projectDir)).filter(
+      (f) => f.startsWith("apps/web/src/") || f === "apps/web/next.config.ts" || f === "apps/web/package.json",
+    );
 
-    for (const file of (await listFiles(projectDir)).filter((f) => f.startsWith("apps/web/"))) {
+    expect(appCode.length).toBeGreaterThan(5);
+    for (const file of appCode) {
       const text = await readFile(path.join(projectDir, file), "utf8");
       expect(/ANTHROPIC|anthropic-ai/.test(text), file).toBe(false);
+    }
+  });
+
+  it("never gives E2E tests a real Claude key or the real API", async () => {
+    const { projectDir } = await generateVariant();
+
+    for (const file of (await listFiles(projectDir)).filter((f) => f.startsWith("apps/web/e2e/"))) {
+      const text = await readFile(path.join(projectDir, file), "utf8");
+      expect(text, file).not.toMatch(/sk-ant-|api\.anthropic\.com/);
+      // Whatever sets a key for the E2E API must also point it at the fake server.
+      if (/ANTHROPIC_API_KEY\s*:/.test(text)) expect(text, file).toMatch(/ANTHROPIC_BASE_URL\s*:/);
     }
   });
 

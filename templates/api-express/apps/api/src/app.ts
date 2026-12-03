@@ -10,14 +10,20 @@ import {
   handleUnexpectedError,
   handleUpdateContact,
   isJsonContentType,
+  isStreamResult,
   queryString,
+  STREAM_HEADERS,
   type HttpResult,
+  type Route,
 } from "@app/api-core";
 import type { Database } from "@app/database";
+import { featureRoutes } from "./features.js";
 
 export interface AppOptions {
   /** Database client. Injected so tests can pass one connected to the test database. */
   db: Database;
+  /** Routes of optional features (default: the ones registered in features.ts). */
+  routes?: Route[];
 }
 
 /**
@@ -25,7 +31,7 @@ export interface AppOptions {
  * All behavior (validation, status codes, bodies) lives in api-core, so this
  * file and the Fastify one stay thin and identical in behavior.
  */
-export function buildApp({ db }: AppOptions): Express {
+export function buildApp({ db, routes = featureRoutes }: AppOptions): Express {
   const app = express();
 
   // Match Fastify's routing: "/API/health" and "/api/health/" are different routes.
@@ -65,6 +71,32 @@ export function buildApp({ db }: AppOptions): Express {
   app.delete("/api/contacts/:id", async (req, res) => {
     send(res, await handleDeleteContact(db, req.params.id));
   });
+
+  for (const route of routes) {
+    const register = { GET: app.get, POST: app.post, PATCH: app.patch, DELETE: app.delete }[route.method].bind(app);
+    register(route.path, async (req, res) => {
+      // Closing early (client gone) aborts the route's work, e.g. a Claude call.
+      const controller = new AbortController();
+      res.on("close", () => controller.abort());
+      const result = await route.handle(db, {
+        params: req.params as Record<string, string>,
+        query: queryString(req.originalUrl),
+        rawBody: rawBodyOf(req.body),
+        signal: controller.signal,
+      });
+      if (!isStreamResult(result)) {
+        send(res, result);
+        return;
+      }
+      res.status(result.status).set({ ...STREAM_HEADERS, "content-type": result.contentType });
+      res.flushHeaders();
+      for await (const chunk of result.stream) {
+        if (res.destroyed) break;
+        res.write(chunk);
+      }
+      res.end();
+    });
+  }
 
   // No route matched.
   app.use((req, res) => {

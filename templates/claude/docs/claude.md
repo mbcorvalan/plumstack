@@ -6,9 +6,10 @@ This project ships a server-side Claude client in `apps/api/src/ai/`. This guide
 
 | File | Purpose |
 | --- | --- |
-| `apps/api/src/ai/claude.ts` | `loadClaudeConfig()` reads `ANTHROPIC_API_KEY` / `ANTHROPIC_MODEL` when called; `createClaudeClient()` builds the SDK client; `askClaude()` sends one prompt with a timeout and returns the text |
+| `apps/api/src/ai/claude.ts` | `loadClaudeConfig()` reads `ANTHROPIC_API_KEY` / `ANTHROPIC_MODEL` when called; `createClaudeClient()` builds the SDK client; `askClaude()` sends one prompt with a timeout and returns the text; `streamClaude()` yields the text as it's written |
 | `apps/api/src/ai/check.ts` | Logic of `pnpm ai:check` (fixed prompt, timeout, clear errors, key never printed) |
-| `apps/api/src/ai/claude.test.ts` | Tests with a fake client and a local fake API: no real calls, no key needed |
+| `apps/api/src/ai/summary.ts` | A complete feature: `POST /api/ai/contacts-summary` streams an overview of the contacts as NDJSON |
+| `apps/api/src/ai/claude.test.ts`, `apps/api/src/ai/summary.test.ts` | Tests with fake clients and a local fake API: no real calls, no key needed |
 
 Rules that keep it safe:
 
@@ -25,10 +26,10 @@ Rules that keep it safe:
 
 Use a workflow when you know the steps in advance. Example: turn a pasted email signature into a contact. Code validates the input, asks Claude for structured output, validates that output with the **same contract** the API uses, and saves it.
 
-The examples below use Zod and the contracts directly from `apps/api`. Add them once:
+The examples below use Zod directly from `apps/api` (the contracts are already a dependency). Add it once:
 
 ```bash
-pnpm --filter @app/api add zod@4.6.7 "@app/contracts@workspace:*"
+pnpm --filter @app/api add zod@4.6.7
 ```
 
 ```ts
@@ -122,7 +123,14 @@ If you would rather not host the loop yourself, Anthropic's **Managed Agents** r
 
 ## Exposing it over HTTP
 
-Put the HTTP rules in `packages/api-core` like the contacts handlers (a handler returning `{ status, body }`, a contract in `packages/contracts`), then add the route to `apps/api`. Map `ClaudeConfigError` to 503, `ClaudeTimeoutError` to 504, and never include the key or raw SDK errors in responses.
+Follow the contacts summary (`apps/api/src/ai/summary.ts`), which has every piece:
+
+1. **A `Route`** from `@app/api-core` (method, path, `handle(db, request)`), registered with `featureRoutes.push(...)` in `apps/api/src/features.ts`. Both the Fastify and Express adapters mount it, so you never touch them.
+2. **Errors before any output are HTTP errors:** `ClaudeConfigError` → 503 `FEATURE_NOT_CONFIGURED`, `ClaudeTimeoutError` → 504 `UPSTREAM_TIMEOUT`, SDK errors → 502 `UPSTREAM_ERROR` with a safe message (`describeClaudeError`). Never include the key or raw SDK errors in responses.
+3. **Streaming:** `streamClaude()` resolves once Claude starts answering (so step 2 still applies), then the route returns a `StreamResult`. Errors after that become a final `error` event in the stream.
+4. **Cancellation:** pass `request.signal` to Claude. It aborts when the browser goes away (the Next.js proxy forwards the cancel), so you stop paying for an answer nobody reads.
+5. **Contract** for the events in `packages/contracts`, a browser reader like `apps/web/src/lib/ai.ts`, and a panel registered in `apps/web/src/features.tsx`.
+6. **Tests:** a fake `StreamingClient` for each path (success, refusal, timeout, error midway, abort), the real SDK against `apps/api/src/test/fake-claude-api.ts`, and an E2E against `apps/web/e2e/fake-claude.ts`.
 
 ## References
 

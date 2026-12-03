@@ -14,15 +14,22 @@ import {
   handleNotFound,
   handleUnexpectedError,
   handleUpdateContact,
+  isStreamResult,
   queryString,
+  STREAM_HEADERS,
   type HttpResult,
+  type Route,
 } from "@app/api-core";
 import type { Database } from "@app/database";
+import { Readable } from "node:stream";
+import { featureRoutes } from "./features.js";
 
 export interface AppOptions {
   /** Database client. Injected so tests can pass one connected to the test database. */
   db: Database;
   logger?: FastifyServerOptions["logger"];
+  /** Routes of optional features (default: the ones registered in features.ts). */
+  routes?: Route[];
 }
 
 /**
@@ -30,7 +37,7 @@ export interface AppOptions {
  * All behavior (validation, status codes, bodies) lives in api-core, so this
  * file and the Express one stay thin and identical in behavior.
  */
-export function buildApp({ db, logger = false }: AppOptions): FastifyInstance {
+export function buildApp({ db, logger = false, routes = featureRoutes }: AppOptions): FastifyInstance {
   const app = Fastify({ logger, bodyLimit: BODY_LIMIT_BYTES });
 
   // Hand JSON bodies to api-core as raw text; ignore bodies of any other type.
@@ -72,6 +79,29 @@ export function buildApp({ db, logger = false }: AppOptions): FastifyInstance {
       ? routeNotFound(request, reply)
       : send(reply, await handleDeleteContact(db, request.params.id)),
   );
+
+  for (const route of routes) {
+    app.route({
+      method: route.method,
+      url: route.path,
+      handler: async (request, reply) => {
+        // Closing early (client gone) aborts the route's work, e.g. a Claude call.
+        const controller = new AbortController();
+        reply.raw.on("close", () => controller.abort());
+        const result = await route.handle(db, {
+          params: request.params as Record<string, string>,
+          query: queryString(request.url),
+          rawBody: rawBodyOf(request.body),
+          signal: controller.signal,
+        });
+        if (!isStreamResult(result)) return send(reply, result);
+        return reply
+          .code(result.status)
+          .headers({ ...STREAM_HEADERS, "content-type": result.contentType })
+          .send(Readable.from(result.stream));
+      },
+    });
+  }
 
   app.setNotFoundHandler(routeNotFound);
 

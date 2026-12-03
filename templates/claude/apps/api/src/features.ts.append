@@ -1,0 +1,4 @@
+// Claude integration: POST /api/ai/contacts-summary (apps/api/src/ai/summary.ts).
+// The import is hoisted (summary.js loads first); the push runs after `featureRoutes` exists.
+import { contactsSummaryRoute } from "./ai/summary.js";
+featureRoutes.push(contactsSummaryRoute());

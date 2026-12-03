@@ -1,6 +1,6 @@
 ## Claude integration
 
-This project includes a server-side client for the Claude API in `apps/api/src/ai/`. The app works without it: contacts and health never need a key.
+This project includes a server-side client for the Claude API in `apps/api/src/ai/` and one feature built on it: **Summary by Claude**, a panel under the contacts that streams a short overview of them (organizations, personal vs. work addresses, likely duplicates). The rest of the app works without a key.
 
 1. Create an API key at https://platform.claude.com/settings/keys.
 2. Put it in `.env` (never in code, never in a `NEXT_PUBLIC_*` variable):
@@ -11,20 +11,27 @@ This project includes a server-side client for the Claude API in `apps/api/src/a
    ```
 
 3. Check the connection with `pnpm ai:check`. It sends one short, fixed prompt with a 20-second timeout and prints the answer, or what to fix. It never prints the key.
+4. Restart `pnpm dev`, open http://localhost:3000 and press **Summarize contacts**. The text appears as Claude writes it; **Stop** cancels the request.
 
 | Command | What it does |
 | --- | --- |
 | `pnpm ai:check` | One real call to Claude with your key and model (costs a few tokens) |
 
-`pnpm test` covers the Claude module with a fake client, so tests never need a key or network access.
+| Route | Result |
+| --- | --- |
+| `POST /api/ai/contacts-summary` | 200 with NDJSON events (`text`, then `done` or `error`) as Claude writes; 503 if Claude isn't configured, 502 if Claude fails, 504 if it doesn't answer in 60 s |
+
+Each summary sends up to 200 of the newest contacts (name and email) to Anthropic and costs tokens. Before exposing it beyond your machine, add authentication and a rate limit.
+
+Tests never call the real API: `pnpm test` uses a fake client and a local fake Claude server, and `pnpm test:e2e` points the API at `apps/web/e2e/fake-claude.ts` with a fake key.
 
 To build your own feature on top of it, as a **workflow** (fixed steps in code) or an **agent** (Claude calls your tools within a step limit), read [docs/claude.md](docs/claude.md).
 
 ### Troubleshooting Claude
 
-| `pnpm ai:check` says | Fix |
+| `pnpm ai:check` (or the summary panel) says | Fix |
 | --- | --- |
-| `Missing ANTHROPIC_API_KEY` / `ANTHROPIC_MODEL` | Add the value to `.env` at the project root (copy the lines from `.env.example`) |
+| `Missing ANTHROPIC_API_KEY` / `ANTHROPIC_MODEL`, or "Claude is not configured" | Add the value to `.env` at the project root (copy the lines from `.env.example`), then restart the API |
 | `The API key was rejected (401)` | The key is wrong, revoked or has extra characters; create a new one |
 | `Model "…" was not found or is not available to your account (404)` | Use a model ID from https://platform.claude.com/docs/en/about-claude/models |
 | `Rate limit or spend limit reached (429)` | Wait, or review your limits in the Claude Console |

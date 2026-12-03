@@ -7,7 +7,10 @@ export const ApiErrorCode = z.enum([
   "EMAIL_TAKEN", // 409
   "INTERNAL_ERROR", // 500
   "API_UNAVAILABLE", // 502 — returned by the Next.js proxy when the API can't be reached
+  "UPSTREAM_ERROR", // 502 — an external service (e.g. Claude) failed
   "DATABASE_UNAVAILABLE", // 503
+  "FEATURE_NOT_CONFIGURED", // 503 — an optional feature is missing its settings (e.g. an API key)
+  "UPSTREAM_TIMEOUT", // 504 — an external service didn't answer in time
 ]);
 export type ApiErrorCode = z.infer<typeof ApiErrorCode>;
 

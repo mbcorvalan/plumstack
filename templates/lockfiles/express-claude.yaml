@@ -26,6 +26,9 @@ importers:
       '@app/api-core':
         specifier: workspace:*
         version: link:../../packages/api-core
+      '@app/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
       '@app/database':
         specifier: workspace:*
         version: link:../../packages/database

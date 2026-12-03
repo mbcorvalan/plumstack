@@ -1,0 +1,8 @@
+// Claude integration: the E2E API talks to the fake Claude in fake-claude.ts with a fake key,
+// never to the real Anthropic API (these values override anything in .env).
+import { FAKE_CLAUDE_URL } from "./fake-claude";
+Object.assign(extraApiEnv, {
+  ANTHROPIC_API_KEY: "e2e-fake-key",
+  ANTHROPIC_MODEL: "claude-e2e",
+  ANTHROPIC_BASE_URL: FAKE_CLAUDE_URL,
+});

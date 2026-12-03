@@ -1,0 +1,4 @@
+// Claude integration: the "Summary by Claude" panel (apps/web/src/components/contacts-summary.tsx).
+// The import is hoisted; the push runs after `featurePanels` exists.
+import { ContactsSummary } from "./components/contacts-summary";
+featurePanels.push(ContactsSummary);

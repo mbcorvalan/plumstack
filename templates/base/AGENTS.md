@@ -24,6 +24,7 @@ Key rules:
 - **Behavior lives in `api-core`, not in `apps/api`.** The adapter stays thin, so status codes and bodies don't depend on the framework.
 - **Errors have one shape:** `{ "error": { "code", "message", "fields"? } }` with codes from `ApiErrorCode` in contracts.
 - **The browser only talks to Next.js** (same origin). Server-only settings (database URL, API URL, any secret) never go in `NEXT_PUBLIC_*` variables.
+- **Self-contained features plug in through two registries:** routes in `apps/api/src/features.ts` (a framework-free `Route` from `packages/api-core/src/routes.ts`, mounted by both adapters, streaming supported) and panels in `apps/web/src/features.tsx`. E2E-only API settings go in `apps/web/e2e/servers.ts`.
 - **The database enforces invariants** (unique email). Code translates constraint errors (Prisma `P2002` → `DuplicateEmailError` → HTTP 409) instead of checking first.
 
 ## Conventions
