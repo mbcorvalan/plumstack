@@ -1,0 +1,81 @@
+name: Release
+
+# Publishes create-plumstack to npm when a version tag is pushed:
+#   1. bump "version" in package.json and add the entry to CHANGELOG.md, commit, push to main
+#   2. wait until CI on main is green
+#   3. git tag v<version> && git push origin v<version>
+# npm gets a provenance attestation that links the package to this workflow run.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Publish to npm
+    runs-on: ubuntu-latest
+    # npm's trusted publisher settings can require this environment, and GitHub can
+    # require an approval before it runs (Settings → Environments → npm).
+    environment: npm
+    permissions:
+      contents: write # create the GitHub release
+      checks: read # confirm CI passed on the tagged commit
+      id-token: write # trusted publishing (OIDC) and provenance
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1, version from "packageManager" in package.json
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          registry-url: https://registry.npmjs.org
+
+      - name: Check the tag, the version and CI
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME doesn't match package.json version $version"; exit 1
+          fi
+          git fetch origin main
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::$GITHUB_REF_NAME must point to a commit on main"; exit 1
+          fi
+          if ! grep -q "^## \[$version\]" CHANGELOG.md; then
+            echo "::error::CHANGELOG.md has no entry for $version"; exit 1
+          fi
+          conclusion="$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/check-runs?check_name=All%20checks%20passed" \
+            --jq '[.check_runs[] | select(.app.slug == "github-actions")][0].conclusion')"
+          if [ "$conclusion" != "success" ]; then
+            echo "::error::CI hasn't passed on this commit (All checks passed: ${conclusion:-not found}). Wait for it, then push the tag again."; exit 1
+          fi
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm test
+
+      # Trusted publishing needs npm 11.5.1 or later; Node.js 24 ships npm 11.
+      - run: npm --version
+      # `prepack` builds dist/ first. With a trusted publisher configured on npmjs.com this
+      # uses OIDC; NPM_TOKEN is only for the very first publish, before the package exists.
+      - name: Publish
+        run: npm publish --access public --provenance
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          # This version's CHANGELOG section, without its heading.
+          awk -v heading="## [$version]" 'index($0, heading) == 1 {on=1; next} /^## \[/ {on=0} on && !/^\[/' CHANGELOG.md > notes.md
+          gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --notes-file notes.md --verify-tag

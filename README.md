@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/assets/banner.png" alt="plumstack: a tested, deployable full-stack TypeScript app in one command" width="100%">
+  <img src="https://raw.githubusercontent.com/mbcorvalan/plumstack/main/docs/assets/banner.png" alt="plumstack: a tested, deployable full-stack TypeScript app in one command" width="100%">
 </p>
 
 <p align="center">
@@ -14,9 +14,6 @@
   <a href="#claude-integration-optional">Claude</a> ·
   <a href="#contributing">Contributing</a>
 </p>
-
-> [!NOTE]
-> **Pre-release.** `create-plumstack` isn't on npm yet. Until it is, run it from source (see [Contributing](#contributing)).
 
 ## Quick start
 
@@ -40,7 +37,7 @@ pnpm dev                          # http://localhost:3000
 To skip the questions and the setup: `pnpm create plumstack my-app --yes --install --git`.
 
 <p align="center">
-  <img src="docs/assets/demo.png" alt="The generated app: a status row showing the API and PostgreSQL connected, a form to add contacts, a list of three test contacts with edit and delete buttons, and a Summary by Claude panel" width="760">
+  <img src="https://raw.githubusercontent.com/mbcorvalan/plumstack/main/docs/assets/demo.png" alt="The generated app: a status row showing the API and PostgreSQL connected, a form to add contacts, a list of three test contacts with edit and delete buttons, and a Summary by Claude panel" width="760">
 </p>
 
 ## What you get
