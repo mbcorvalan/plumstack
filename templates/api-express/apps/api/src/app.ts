@@ -1,4 +1,5 @@
 import express, { type ErrorRequestHandler, type Express, type Request, type Response } from "express";
+import { pinoHttp } from "pino-http";
 import {
   BODY_LIMIT_BYTES,
   clientKeyOf,
@@ -10,6 +11,8 @@ import {
   isJsonContentType,
   isStreamResult,
   queryString,
+  REQUEST_ID_HEADER,
+  requestIdFrom,
   STREAM_HEADERS,
   type HttpResult,
   type Route,
@@ -20,6 +23,8 @@ import { featureRoutes } from "./features.js";
 export interface AppOptions {
   /** Database client. Injected so tests can pass one connected to the test database. */
   db: Database;
+  /** Request and error logs (pino, JSON on stdout). server.ts turns them on; tests leave them off. */
+  logger?: boolean;
   /** Routes besides /api/health (default: the ones registered in features.ts). */
   routes?: Route[];
   /** Requests per minute per client; 0 (the default here) turns it off. server.ts passes RATE_LIMIT_PER_MINUTE. */
@@ -33,13 +38,37 @@ export interface AppOptions {
  * All behavior (validation, status codes, bodies) lives in api-core, so this
  * file and the Fastify one stay thin and identical in behavior.
  */
-export function buildApp({ db, routes = featureRoutes, rateLimitPerMinute = 0, internalToken }: AppOptions): Express {
+export function buildApp({ db, logger = false, routes = featureRoutes, rateLimitPerMinute = 0, internalToken }: AppOptions): Express {
   const app = express();
 
   // Match Fastify's routing: "/API/health" and "/api/health/" are different routes.
   app.set("case sensitive routing", true);
   app.set("strict routing", true);
   app.disable("x-powered-by"); // don't advertise the framework
+
+  // One log line per request, in the same JSON format as the Fastify API (pino): the id
+  // (reqId), method, URL, client address, status and time. Headers are never logged, so
+  // tokens and passwords stay out of the logs. The id is also sent back in x-request-id.
+  app.use(
+    pinoHttp({
+      enabled: logger,
+      genReqId: (req, res) => {
+        const id = requestIdFrom(req.headers[REQUEST_ID_HEADER]);
+        res.setHeader(REQUEST_ID_HEADER, id);
+        return id;
+      },
+      // Top-level "reqId" on every line (request and error logs), as Fastify writes it.
+      customProps: (req) => ({ reqId: req.id }),
+      serializers: {
+        req: (req: { method: string; url: string; remoteAddress?: string }) => ({
+          method: req.method,
+          url: req.url,
+          remoteAddress: req.remoteAddress,
+        }),
+        res: (res: { statusCode: number }) => ({ statusCode: res.statusCode }),
+      },
+    }),
+  );
 
   const send = <T>(res: Response, result: HttpResult<T>) => {
     res.status(result.status).set(result.headers ?? {});
@@ -107,14 +136,14 @@ export function buildApp({ db, routes = featureRoutes, rateLimitPerMinute = 0, i
     send(res, handleNotFound(req.method, req.originalUrl));
   });
 
-  const errorHandler: ErrorRequestHandler = (error, _req, res, next) => {
+  const errorHandler: ErrorRequestHandler = (error, req, res, next) => {
     // Client errors raised by the body parser (e.g. body too large) → 400, as in Fastify.
     const status = (error as { status?: number }).status;
     if (status !== undefined && status >= 400 && status < 500) {
       send(res, handleInvalidBody());
       return;
     }
-    console.error("unhandled error", error);
+    req.log.error({ err: error }, "unhandled error");
     handleUnexpectedError(db)
       .then((result) => send(res, result))
       .catch(next);

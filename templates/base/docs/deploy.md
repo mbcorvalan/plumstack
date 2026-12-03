@@ -68,12 +68,28 @@ Set them in the platform's secret settings, never in the image (`.env` is exclud
 
 Optional features add their own (for example the Claude integration needs `ANTHROPIC_API_KEY` and `ANTHROPIC_MODEL` on the **api** service only). The web app reads its settings at request time, so the same image works in every environment.
 
+## Logs
+
+The API writes one JSON line per request to standard output (pino, the same format for Fastify and Express). Each line has the request id (`reqId`), method, URL, client address, status code and response time. Errors are logged with their stack trace. Headers and bodies are never logged, so tokens and passwords stay out of the logs. Most platforms collect standard output for you; locally, `docker compose -f compose.prod.yaml logs api` shows it.
+
+Every API response carries an `x-request-id` header, and the web app passes it on to the browser. When someone reports a problem, ask for that id (it's in the browser's network tab) and search the API logs for it.
+If a load balancer in front already sets `x-request-id`, that value is kept, so its logs and yours share one id. Only letters, digits and `_ . : -` are accepted (at most 128 characters); anything else gets a new id.
+
 ## Protection
 
 This project protects the app as a whole; it does not have user accounts. What each layer does:
 
 - **Password (`AUTH_USERNAME` / `AUTH_PASSWORD`).** `apps/web/src/proxy.ts` asks the browser for a user and password (HTTP Basic auth) on every page and `/api/*` call, except `/api/health` and static files. Good for a private or internal tool. It only protects anything over **HTTPS**: without it the password travels readable. For real users with sign-up and roles, add an auth library (e.g. Auth.js or Better Auth) and check the session in the API.
 - **Internal token (`API_INTERNAL_TOKEN`).** The API rejects any request without it (401), so even if the API is reachable by mistake, only the web app can use it. The web app adds it when forwarding `/api/*`. Keep the API private anyway.
+- **Security headers.** `apps/web/next.config.ts` sends a Content Security Policy and related headers on every response:
+  - Pages only load scripts, styles, fonts and images from the app itself, and other sites can't put the app in a frame (clickjacking).
+  - Browsers never guess content types.
+  - Other sites see only your origin in the `Referer` header.
+  - The `X-Powered-By` header is off.
+
+  If you add an external service (analytics, a CDN, images from another host), add its origin to the matching directive, or the browser blocks it.
+  The policy allows inline scripts, which Next.js needs to start the page. For a stricter policy, generate a nonce per request in `apps/web/src/proxy.ts` and use `'nonce-…' 'strict-dynamic'` (Next.js docs: "Content Security Policy"). The trade-off is that every page is then rendered on each request.
+  Add `Strict-Transport-Security` (HSTS) at your HTTPS proxy or platform once HTTPS works on every subdomain you use.
 - **Rate limit (`RATE_LIMIT_PER_MINUTE`).** Per client, in a fixed one-minute window; beyond it the API answers 429 with a `retry-after` header. Routes that cost money (like a Claude call) add their own stricter limit.
 
 Limits of the rate limit, to know before you scale:
@@ -84,6 +100,7 @@ Limits of the rate limit, to know before you scale:
 ## Checklist
 
 - [ ] Only the web app is public, behind HTTPS; the API and database are private.
+- [ ] HSTS enabled at the HTTPS proxy or platform; any external origin the app loads from is added to the CSP in `next.config.ts`.
 - [ ] Strong, unique `POSTGRES_PASSWORD` / database credentials, and backups enabled.
 - [ ] `API_INTERNAL_TOKEN` set to the same value on api and web.
 - [ ] `AUTH_USERNAME` / `AUTH_PASSWORD` set, unless the app is meant to be public.

@@ -15,6 +15,8 @@ import {
   handleUnexpectedError,
   isStreamResult,
   queryString,
+  REQUEST_ID_HEADER,
+  requestIdFrom,
   STREAM_HEADERS,
   type HttpResult,
   type Route,
@@ -46,7 +48,12 @@ export function buildApp({
   rateLimitPerMinute = 0,
   internalToken,
 }: AppOptions): FastifyInstance {
-  const app = Fastify({ logger, bodyLimit: BODY_LIMIT_BYTES });
+  const app = Fastify({
+    logger,
+    bodyLimit: BODY_LIMIT_BYTES,
+    // Every log line about a request carries this id (reqId), and the response sends it back.
+    genReqId: (request) => requestIdFrom(request.headers[REQUEST_ID_HEADER]),
+  });
 
   // Hand JSON bodies to api-core as raw text; ignore bodies of any other type.
   app.removeAllContentTypeParsers();
@@ -64,6 +71,11 @@ export function buildApp({
   const rawBodyOf = (body: unknown) => (typeof body === "string" ? body : undefined);
   const forwardedFor = (request: FastifyRequest) => [request.headers["x-forwarded-for"] ?? []].flat().join(",") || undefined;
   const clientKey = (request: FastifyRequest) => clientKeyOf(forwardedFor(request), request.socket.remoteAddress);
+
+  // First hook, so every response has the id, even a 401, 429 or 404.
+  app.addHook("onRequest", async (request, reply) => {
+    reply.header(REQUEST_ID_HEADER, request.id);
+  });
 
   // Rate limit and API token, before any route (see api-core guard.ts).
   const guard = createRequestGuard({ rateLimitPerMinute, internalToken });

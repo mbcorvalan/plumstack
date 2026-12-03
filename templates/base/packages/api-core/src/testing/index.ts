@@ -188,6 +188,29 @@ export function describeApiContract(apiName: string, startServer: StartServer): 
       });
     });
 
+    describe("request ids", () => {
+      const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+      it.each(["/api/health", "/api/probe", "/api/nope", "/api/probe/fail"])(
+        "GET %s answers with a new x-request-id",
+        async (path) => {
+          const first = await fetch(url(path));
+          const second = await fetch(url(path));
+
+          expect(first.headers.get("x-request-id")).toMatch(UUID);
+          expect(second.headers.get("x-request-id")).not.toBe(first.headers.get("x-request-id"));
+        },
+      );
+
+      it("keeps a valid incoming x-request-id and replaces an unsafe one", async () => {
+        const kept = await fetch(url("/api/probe"), { headers: { "x-request-id": "from-proxy-42" } });
+        const replaced = await fetch(url("/api/probe"), { headers: { "x-request-id": "bad id with spaces" } });
+
+        expect(kept.headers.get("x-request-id")).toBe("from-proxy-42");
+        expect(replaced.headers.get("x-request-id")).toMatch(UUID);
+      });
+    });
+
     describe("rate limiting", () => {
       let limited: RunningServer;
 
@@ -236,6 +259,7 @@ export function describeApiContract(apiName: string, startServer: StartServer): 
         const response = await fetch(`${locked.baseUrl}/api/probe`, { headers });
 
         expect(response.status).toBe(401);
+        expect(response.headers.get("x-request-id")).toBeTruthy(); // set before the guard runs
         expect(await response.json()).toEqual({
           error: { code: "UNAUTHORIZED", message: "Missing or invalid API token" },
         });

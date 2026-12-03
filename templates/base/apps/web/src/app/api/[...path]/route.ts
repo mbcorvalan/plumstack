@@ -26,6 +26,9 @@ async function forward(request: Request, context: RouteContext<"/api/[...path]">
   // Who the client is, for the API's per-client rate limit (Next.js fills it from the connection).
   const forwardedFor = request.headers.get("x-forwarded-for");
   if (forwardedFor) headers.set("x-forwarded-for", forwardedFor);
+  // A request id from a load balancer in front, so its logs and the API's share one id.
+  const requestId = request.headers.get("x-request-id");
+  if (requestId) headers.set("x-request-id", requestId);
   // Optional shared secret, so the API answers only this proxy (see docs/deploy.md).
   const apiToken = process.env.API_INTERNAL_TOKEN?.trim();
   if (apiToken) headers.set("authorization", `Bearer ${apiToken}`);
@@ -48,9 +51,15 @@ async function forward(request: Request, context: RouteContext<"/api/[...path]">
 
     // Pass status and body through unchanged so the browser sees exactly what the API said.
     // A 204 (e.g. after DELETE) must not have a body or content type.
-    if (response.status === 204) return new Response(null, { status: 204 });
+    // The API's x-request-id goes back to the browser: quote it when reporting a problem,
+    // and find the request in the API logs by it.
+    const idHeader: Record<string, string> = {};
+    const apiRequestId = response.headers.get("x-request-id");
+    if (apiRequestId) idHeader["x-request-id"] = apiRequestId;
+    if (response.status === 204) return new Response(null, { status: 204, headers: idHeader });
     const responseHeaders = new Headers({
       "content-type": response.headers.get("content-type") ?? "application/json",
+      ...idHeader,
     });
     // Streamed responses say "no-transform" so compression doesn't hold chunks back.
     const cacheControl = response.headers.get("cache-control");
