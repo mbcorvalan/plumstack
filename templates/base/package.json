@@ -24,7 +24,8 @@
     "db:migrate:dev": "pnpm --filter @app/database migrate:dev",
     "db:studio": "pnpm --filter @app/database studio",
     "prod:up": "docker compose --file compose.prod.yaml up --build --detach --wait",
-    "prod:down": "docker compose --file compose.prod.yaml down"
+    "prod:down": "docker compose --file compose.prod.yaml down",
+    "new:feature": "node scripts/new-feature.ts"
   },
   "devDependencies": {
     "@types/node": "24.19.4",

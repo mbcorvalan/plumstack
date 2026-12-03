@@ -44,6 +44,7 @@ Key rules:
 - Tests sit next to the code (`*.test.ts`). Integration tests use the real `app_test` database, never mocks of Prisma.
 - Environment variables are read from the root `.env`; document every new one in `.env.example` and in the README.
 - Keep functions small and named after what they do; comments explain *why*, not *what*.
+- **New feature?** Start with `pnpm new:feature <name>` (e.g. `task`, `blog-post`). `scripts/new-feature.ts` writes the model, contract, routes, API tests, panel and browser test, and registers them. Then run `pnpm db:migrate:dev --name add_<plural>` and shape the generated files. It writes nothing if a file would clash.
 
 ## Checks
 
@@ -114,7 +115,7 @@ Commit the schema, the migration folder and the code together.
 
 ## Replacing the example with your own feature
 
-The contacts example is there to copy from. When your first feature works, remove it (or generate a fresh project with `--minimal` and move your code over).
+The contacts example is there to copy from. `pnpm new:feature <name>` gives you a simpler starting point for your own feature: a list with one field, in every layer. When your first feature works, remove the example (or generate a fresh project with `--minimal` and move your code over).
 
 1. Delete its files:
    - `packages/contracts/src/contacts.ts`, `packages/contracts/src/contacts.test.ts`
@@ -141,6 +142,8 @@ The contacts example is there to copy from. When your first feature works, remov
 ## Build your first feature
 
 Goal: a task list (add a task, see all tasks). One feature touches every layer, in this order. Rename "task" to whatever your app needs; the steps stay the same.
+
+**Shortcut:** `pnpm new:feature task` writes all the code below in one go (any name works: `pnpm new:feature blog-post`). Then run step 7. Read on to understand what each generated file does.
 
 **1. Model** (`packages/database/prisma/schema.prisma`)
 

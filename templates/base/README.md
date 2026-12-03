@@ -97,6 +97,7 @@ Run them from the project root.
 | `pnpm db:migrate` | Apply pending migrations |
 | `pnpm db:migrate:dev` | Create a migration after editing `schema.prisma` |
 | `pnpm db:studio` | Browse the data in Prisma Studio |
+| `pnpm new:feature <name>` | Generate a feature in every layer (model, contract, routes, panel, tests), e.g. `pnpm new:feature task`; then `pnpm db:migrate:dev --name add_tasks` |
 | `pnpm prod:up` / `pnpm prod:down` | Build the Docker images and run database, migrations, API and web like in production (web on http://localhost:3000) / stop them |
 
 Before the first `pnpm test:e2e`, install the browser once: `pnpm --filter @app/web exec playwright install chromium`.
@@ -131,6 +132,7 @@ packages/
   contracts/      Zod schemas and types shared by the web app and the API
   database/       Prisma schema, migrations and data operations
 .github/          CI: checks and E2E on every push and pull request (GitHub Actions)
+scripts/          new-feature.ts (pnpm new:feature)
 docker/           PostgreSQL init script (creates the app_test database)
 docs/deploy.md    How to run it in production
 compose.yaml      Local PostgreSQL
@@ -155,6 +157,8 @@ It needs no secrets. If an E2E test fails, the run page has a `playwright-traces
 `pnpm prod:up` runs the whole app in containers on your machine. [docs/deploy.md](docs/deploy.md) covers a real deployment: images, environment variables, migrations, health checks, HTTPS and protection (password, internal token, rate limit).
 
 ## Extending the project
+
+The fastest start for a new feature is `pnpm new:feature <name>`. It generates a working list feature (database, API, screen and tests) that you then shape.
 
 <!-- if:example -->
 [AGENTS.md](AGENTS.md) explains the architecture and conventions, walks through a complete change on the example (migration → contract → route → screen), and lists what to delete when you replace the example with your own feature. It is written for people and for coding assistants alike.

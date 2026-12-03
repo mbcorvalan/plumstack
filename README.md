@@ -65,6 +65,17 @@ By default the project includes **contacts**, a complete example feature: create
 
 Prefer a clean slate? Use `--minimal`. You get the same base with an empty home page, and `AGENTS.md` walks you through building your first feature end to end.
 
+### Add features in one command
+
+Inside any generated project:
+
+```bash
+pnpm new:feature task                  # or blog-post, invoice, … (--plural for irregular words)
+pnpm db:migrate:dev --name add_tasks
+```
+
+It writes the Prisma model, the Zod contract, the API routes, the API tests, a panel on the home page and a Playwright test, and registers each one. It's a working list feature that passes `pnpm check` and the E2E tests from the start, ready for you to shape. It never overwrites anything: if a file would clash, nothing is written.
+
 ## Options
 
 ```text
