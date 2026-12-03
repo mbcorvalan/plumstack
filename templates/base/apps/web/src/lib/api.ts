@@ -1,11 +1,4 @@
-import {
-  ApiError,
-  Contact,
-  ContactList,
-  HealthResponse,
-  type CreateContactInput,
-  type UpdateContactInput,
-} from "@app/contracts";
+import { ApiError, HealthResponse } from "@app/contracts";
 
 /** Result of a call: either the parsed data or a normalized error. */
 export type Result<T> = { ok: true; data: T } | { ok: false; error: ApiError["error"]; status: number };
@@ -16,13 +9,14 @@ const NETWORK_ERROR: ApiError["error"] = {
 };
 
 /** Schema for responses without a body (204). */
-const NoContent = { parse: () => undefined };
+export const NoContent = { parse: () => undefined };
 
 /**
  * Calls a same-origin `/api/...` route (served by the Next.js proxy) and validates
  * the response with the shared contract, so the UI only ever handles known shapes.
+ * Use it for your own routes, e.g. `request("/api/things", ThingList)`.
  */
-async function request<T>(
+export async function request<T>(
   path: string,
   schema: { parse: (value: unknown) => T },
   init?: RequestInit,
@@ -49,27 +43,6 @@ async function request<T>(
       ? parsedError.data.error
       : { code: "INTERNAL_ERROR", message: `Unexpected response (${response.status})` },
   };
-}
-
-/** One page of contacts. Pass the previous page's `nextCursor` to get the next one. */
-export function fetchContacts(options: { cursor?: string; search?: string } = {}): Promise<Result<ContactList>> {
-  const params = new URLSearchParams();
-  if (options.cursor) params.set("cursor", options.cursor);
-  if (options.search) params.set("q", options.search);
-  const query = params.size > 0 ? `?${params}` : "";
-  return request(`/api/contacts${query}`, ContactList, { cache: "no-store" });
-}
-
-export function createContact(input: CreateContactInput): Promise<Result<Contact>> {
-  return request("/api/contacts", Contact, { method: "POST", body: JSON.stringify(input) });
-}
-
-export function updateContact(id: string, input: UpdateContactInput): Promise<Result<Contact>> {
-  return request(`/api/contacts/${encodeURIComponent(id)}`, Contact, { method: "PATCH", body: JSON.stringify(input) });
-}
-
-export function deleteContact(id: string): Promise<Result<void>> {
-  return request(`/api/contacts/${encodeURIComponent(id)}`, NoContent, { method: "DELETE" });
 }
 
 /** Health also has a meaningful body on 503, so it is handled separately. */

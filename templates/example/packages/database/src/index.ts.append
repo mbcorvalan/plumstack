@@ -1,0 +1,15 @@
+// The contacts example.
+export {
+  createContact,
+  updateContact,
+  deleteContact,
+  listContacts,
+  ContactNotFoundError,
+  DuplicateEmailError,
+  type Contact,
+  type ContactChanges,
+  type ContactPage,
+  type ListContactsOptions,
+  type NewContact,
+  type PagePosition,
+} from "./contacts.js";

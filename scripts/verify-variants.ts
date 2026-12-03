@@ -7,7 +7,7 @@
  * → optionally the Docker images (`pnpm prod:up`) with the same HTTP checks.
  *
  * Options:
- *   --variant <name>   fastify, fastify-claude, express or express-claude (repeatable; default: all)
+ *   --variant <name>   e.g. fastify, fastify-claude, express-minimal, express-claude-minimal (repeatable; default: all)
  *   --external-db      PostgreSQL is already running with the .env.example credentials
  *                      (CI on Windows, where Linux containers aren't available); skips db:up/down
  *   --skip-e2e         Skip Playwright
@@ -22,7 +22,7 @@ import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { allVariants, lockfileFor, type ProjectOptions } from "../src/templates.ts";
+import { allVariants, variantName, type ProjectOptions } from "../src/templates.ts";
 
 const REPO_ROOT = fileURLToPath(new URL("..", import.meta.url));
 // Ports that don't clash with `pnpm dev` (3000/4000) or the E2E servers (3200/4200).
@@ -30,7 +30,6 @@ const SMOKE_WEB_PORT = 3100;
 const SMOKE_API_PORT = 4100;
 const DOCKER_WEB_PORT = 3150;
 
-const variantName = (variant: ProjectOptions) => path.basename(lockfileFor(variant), ".yaml");
 
 const { values } = parseArgs({
   options: {
@@ -87,9 +86,10 @@ async function main(): Promise<void> {
 
 async function verifyVariant(variant: ProjectOptions, name: string, tarball: string, workDir: string) {
   const claudeFlag = variant.includeClaude ? "--claude" : "--no-claude";
+  const minimalFlag = variant.includeExample ? "" : " --minimal";
   // --install creates .env and runs the frozen install, exactly as a user would get it.
   run(
-    `npm exec --yes --package="${tarball}" -- create-plumstack ${name} --stack ${variant.stack} ${claudeFlag} --install`,
+    `npm exec --yes --package="${tarball}" -- create-plumstack ${name} --stack ${variant.stack} ${claudeFlag}${minimalFlag} --install`,
     workDir,
   );
 
@@ -102,7 +102,7 @@ async function verifyVariant(variant: ProjectOptions, name: string, tarball: str
     if (!values["external-db"]) run("pnpm db:up", projectDir);
     run("pnpm db:migrate", projectDir);
     run("pnpm check", projectDir, { env });
-    await smokeTest(projectDir, env);
+    await smokeTest(projectDir, env, variant.includeExample);
 
     if (!values["skip-e2e"]) {
       run("pnpm --filter @app/web exec playwright install chromium", projectDir);
@@ -110,7 +110,7 @@ async function verifyVariant(variant: ProjectOptions, name: string, tarball: str
     }
 
     if (variant.includeClaude) await checkAiCheckWithoutKey(projectDir, env);
-    if (values.docker) await dockerTest(projectDir, env);
+    if (values.docker) await dockerTest(projectDir, env, variant.includeExample);
   } finally {
     if (!values["external-db"] && !values.keep) {
       spawnSync("pnpm db:down --volumes", { cwd: projectDir, shell: true, stdio: "inherit" });
@@ -119,7 +119,7 @@ async function verifyVariant(variant: ProjectOptions, name: string, tarball: str
 }
 
 /** Starts the production build like a user would and exercises it over HTTP. */
-async function smokeTest(projectDir: string, env: NodeJS.ProcessEnv): Promise<void> {
+async function smokeTest(projectDir: string, env: NodeJS.ProcessEnv, withContacts: boolean): Promise<void> {
   console.log("\n▶ pnpm start + HTTP smoke test");
   const server = spawn("pnpm start", {
     cwd: projectDir,
@@ -137,19 +137,19 @@ async function smokeTest(projectDir: string, env: NodeJS.ProcessEnv): Promise<vo
   try {
     const base = `http://127.0.0.1:${SMOKE_WEB_PORT}/api`;
     await waitFor(`${base}/health`, 90_000);
-    await exerciseApi(base);
+    await exerciseApi(base, withContacts);
   } finally {
     stopTree(server.pid);
   }
 }
 
 /** Builds the production images and runs the whole stack like `pnpm prod:up` does. */
-async function dockerTest(projectDir: string, env: NodeJS.ProcessEnv): Promise<void> {
+async function dockerTest(projectDir: string, env: NodeJS.ProcessEnv, withContacts: boolean): Promise<void> {
   const dockerEnv = { ...env, WEB_PORT: String(DOCKER_WEB_PORT) };
   try {
     // --wait returns once postgres, api and web pass their health checks (and migrate exited 0).
     run("pnpm prod:up", projectDir, { env: dockerEnv });
-    await exerciseApi(`http://127.0.0.1:${DOCKER_WEB_PORT}/api`);
+    await exerciseApi(`http://127.0.0.1:${DOCKER_WEB_PORT}/api`, withContacts);
   } finally {
     spawnSync("docker compose --file compose.prod.yaml down --volumes --rmi local", {
       cwd: projectDir,
@@ -160,10 +160,15 @@ async function dockerTest(projectDir: string, env: NodeJS.ProcessEnv): Promise<v
   }
 }
 
-/** Health, create, duplicate, invalid input and list, through the web app's /api proxy. */
-async function exerciseApi(base: string): Promise<void> {
+/** Health, plus create, duplicate, invalid input and list with the example, through the web app's /api proxy. */
+async function exerciseApi(base: string, withContacts: boolean): Promise<void> {
   const health = await fetch(`${base}/health`);
   expectStatus("health", health.status, 200);
+  if (!withContacts) {
+    expectStatus("unknown route", (await fetch(`${base}/contacts`)).status, 404);
+    console.log("  ✔ health, no example routes (404)");
+    return;
+  }
 
   const email = `smoke-${Date.now()}@example.com`;
   const post = (body: unknown) =>

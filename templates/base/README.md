@@ -1,11 +1,17 @@
 # __PROJECT_NAME__
 
-A full-stack contacts app: **Next.js** web app, **__API_FRAMEWORK__** API and **PostgreSQL**, in a pnpm monorepo.
+A full-stack starter: **Next.js** web app, **__API_FRAMEWORK__** API and **PostgreSQL**, in a pnpm monorepo, with tests, Docker and a deploy guide.
+<!-- if:example -->
+It comes with a complete example feature (contacts) to learn the patterns from; replace it with your own.
+<!-- end:example -->
+<!-- if:minimal -->
+Everything is wired and tested; the app is empty, ready for your first feature.
+<!-- end:minimal -->
 Generated with [create-plumstack](https://www.npmjs.com/package/create-plumstack).
 
 - [Requirements](#requirements)
 - [Quick start](#quick-start)
-- [Try the flow](#try-the-flow)
+- [Try it](#try-it)
 - [Commands](#commands)
 - [Environment variables](#environment-variables)
 - [Project structure](#project-structure)
@@ -26,13 +32,23 @@ Generated with [create-plumstack](https://www.npmjs.com/package/create-plumstack
 cp .env.example .env               # PowerShell: Copy-Item .env.example .env
 pnpm install --frozen-lockfile
 pnpm db:up                         # start PostgreSQL and wait until it's healthy
-pnpm db:migrate                    # create the tables
+pnpm db:migrate                    # apply the migrations
 pnpm dev                           # web on http://localhost:3000, API on http://127.0.0.1:4000
 ```
 
-## Try the flow
+## Try it
 
 1. Open http://localhost:3000. The status row shows **API** and **PostgreSQL** as Connected or Offline.
+<!-- if:minimal -->
+2. Below it, **Your app starts here** lists the four places a feature touches. [AGENTS.md](AGENTS.md) builds one step by step.
+
+From a terminal (the web app forwards `/api/*` to the API):
+
+```bash
+curl http://localhost:3000/api/health
+```
+<!-- end:minimal -->
+<!-- if:example -->
 2. Add a contact. It appears at the top of the list and is still there after a reload.
 3. Add the same email again: the form shows "A contact with this email already exists" (HTTP 409).
 4. **Edit** a contact in place, or **Delete** it (you're asked to confirm).
@@ -48,14 +64,17 @@ curl "http://localhost:3000/api/contacts?q=ada&limit=10"
 curl -X PATCH http://localhost:3000/api/contacts/<id> -H "content-type: application/json" -d '{"name":"Ada King"}'
 curl -X DELETE http://localhost:3000/api/contacts/<id>
 ```
+<!-- end:example -->
 
 | Route | Result |
 | --- | --- |
 | `GET /api/health` | 200 when the API can query PostgreSQL, 503 when the database is down |
+<!-- if:example -->
 | `GET /api/contacts?limit=&cursor=&q=` | 200 with `{ "contacts": [...], "nextCursor", "total" }`, newest first. `limit` 1–100 (default 20); pass `nextCursor` as `cursor` for the next page (`null` on the last one); `q` searches name and email. 400 for an invalid `limit` or `cursor` |
 | `POST /api/contacts` | 201 with the contact, 400 for invalid input, 409 if the email exists |
 | `PATCH /api/contacts/:id` | 200 with the updated contact (send `name` and/or `email`), 400 for invalid input, 404 for an unknown id, 409 if the email belongs to another contact |
 | `DELETE /api/contacts/:id` | 204 with no body, 404 for an unknown id |
+<!-- end:example -->
 
 Any route except `/api/health` can also answer 429 (too many requests, with a `retry-after` header) and, when `API_INTERNAL_TOKEN` is set, 401 to requests that don't come through the web app. Errors always have the shape `{ "error": { "code", "message", "fields"? } }`.
 
@@ -104,12 +123,12 @@ If you change `POSTGRES_PORT` or the credentials, update `DATABASE_URL` and `TES
 
 ```text
 apps/
-  web/            Next.js: contacts screen and the /api/* proxy to the API
-  api/            __API_FRAMEWORK__: HTTP routes (thin adapter over @app/api-core)
+  web/            Next.js: home page, feature panels (src/features.tsx) and the /api/* proxy to the API
+  api/            __API_FRAMEWORK__: thin adapter that mounts the routes in src/features.ts
 packages/
-  api-core/       Route handlers, body parsing, config and the shared HTTP test suite
+  api-core/       Route handlers, body parsing, config, protection and the shared HTTP test suite
   contracts/      Zod schemas and types shared by the web app and the API
-  database/       Prisma schema, migrations and contact operations
+  database/       Prisma schema, migrations and data operations
 docker/           PostgreSQL init script (creates the app_test database)
 docs/deploy.md    How to run it in production
 compose.yaml      Local PostgreSQL
@@ -125,7 +144,12 @@ Request path: browser → Next.js (`/api/*`, same origin) → API → `@app/api-
 
 ## Extending the project
 
-[AGENTS.md](AGENTS.md) explains the architecture and conventions and walks through a complete change: migration → contract → route → screen. It is written for people and for coding assistants alike.
+<!-- if:example -->
+[AGENTS.md](AGENTS.md) explains the architecture and conventions, walks through a complete change on the example (migration → contract → route → screen), and lists what to delete when you replace the example with your own feature. It is written for people and for coding assistants alike.
+<!-- end:example -->
+<!-- if:minimal -->
+[AGENTS.md](AGENTS.md) explains the architecture and conventions and builds a first feature step by step: model → contract → route → screen → tests. It is written for people and for coding assistants alike.
+<!-- end:minimal -->
 
 ## Troubleshooting
 
@@ -135,7 +159,7 @@ PostgreSQL may still be starting. `pnpm db:up` waits for the health check; if yo
 **Port already in use (`EADDRINUSE`, or Docker can't bind 5432).**
 Another process uses the port. Find it (`netstat -ano | findstr :5432` on Windows, `lsof -i :5432` on macOS/Linux) and stop it, or pick other ports in `.env`: `POSTGRES_PORT` (then update both database URLs), `API_PORT` (then update `API_INTERNAL_URL`). For the web app, run `pnpm --filter @app/web dev --port 3001`.
 
-**`relation "contacts" does not exist` or Prisma reports pending migrations.**
+**`relation "…" does not exist` or Prisma reports pending migrations.**
 Run `pnpm db:migrate`. Tests apply migrations to `app_test` on their own.
 
 **The page loads but the status row shows API: Offline.**

@@ -196,7 +196,7 @@ describe("pnpm ai:check", () => {
 
 describe("the rest of the API without Claude", () => {
   it("starts with no Anthropic variables at all", () => {
-    // Contacts and health only need the database: Claude settings are read on use, not at startup.
+    // The rest of the API only needs the database: Claude settings are read on use, not at startup.
     expect(() => loadConfig({ DATABASE_URL: "postgresql://localhost/app" })).not.toThrow();
   });
 });

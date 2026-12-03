@@ -72,7 +72,16 @@ describe("create-plumstack CLI", () => {
     expect(existsSync(path.join(cwd, "my-app", "package.json"))).toBe(true);
     expect(output).toContain("Project created in ./my-app");
     expect(output).toContain("pnpm install --frozen-lockfile");
-    expect(output).toContain("Stack: Next.js + Express + PostgreSQL · Claude: no");
+    expect(output).toContain("Stack: Next.js + Express + PostgreSQL · Claude: no · Example: contacts");
+  });
+
+  it("creates an empty app with --minimal", () => {
+    const { code, output } = run("my-app", "--stack", "fastify", "--no-claude", "--minimal");
+
+    expect(code).toBe(0);
+    expect(output).toContain("Example: none (--minimal)");
+    expect(existsSync(path.join(cwd, "my-app", "apps", "web", "src", "components", "getting-started.tsx"))).toBe(true);
+    expect(existsSync(path.join(cwd, "my-app", "packages", "api-core", "src", "contacts.ts"))).toBe(false);
   });
 
   it("prints the version", () => {
@@ -114,7 +123,7 @@ describe("create-plumstack CLI", () => {
       expect(code).toBe(0);
       expect(existsSync(path.join(cwd, "my-app", "apps", "api", "package.json"))).toBe(true);
       expect(existsSync(path.join(cwd, "my-app", "docs", "claude.md"))).toBe(false);
-      expect(output).toContain("Stack: Next.js + Fastify + PostgreSQL · Claude: no");
+      expect(output).toContain("Stack: Next.js + Fastify + PostgreSQL · Claude: no · Example: contacts");
     });
 
     it("keeps the values given as arguments", () => {
@@ -188,16 +197,17 @@ describe("create-plumstack CLI", () => {
     const DOWN = "\u001b[B";
     const CTRL_C = "\u0003";
 
-    it("asks for name, stack and Claude, then creates the project", async () => {
-      const { code, output } = await runInteractive(["my-app" + ENTER, DOWN + ENTER, "y"]);
+    it("asks for name, stack, Claude and the example, then creates the project", async () => {
+      const { code, output } = await runInteractive(["my-app" + ENTER, DOWN + ENTER, "y", "n"]);
 
       expect(code).toBe(0);
-      expect(output).toContain("Stack: Next.js + Express + PostgreSQL · Claude: yes");
+      expect(output).toContain("Stack: Next.js + Express + PostgreSQL · Claude: yes · Example: none (--minimal)");
       expect(existsSync(path.join(cwd, "my-app", "docs", "claude.md"))).toBe(true);
+      expect(existsSync(path.join(cwd, "my-app", "apps", "web", "src", "components", "contacts.tsx"))).toBe(false);
     });
 
     it("asks again when the typed name is invalid", async () => {
-      const { code, output } = await runInteractive(["My App" + ENTER, "\b".repeat(6) + "my-app" + ENTER, ENTER, ENTER]);
+      const { code, output } = await runInteractive(["My App" + ENTER, "\b".repeat(6) + "my-app" + ENTER, ENTER, ENTER, ENTER]);
 
       expect(output).toContain("lowercase");
       expect(code).toBe(0);
@@ -208,6 +218,7 @@ describe("create-plumstack CLI", () => {
       ["the name", [CTRL_C]],
       ["the stack", ["my-app" + ENTER, CTRL_C]],
       ["Claude", ["my-app" + ENTER, ENTER, CTRL_C]],
+      ["the example", ["my-app" + ENTER, ENTER, ENTER, CTRL_C]],
     ])("cancelling at %s says so and creates nothing", async (_prompt, keys) => {
       const { code, output } = await runInteractive(keys);
 

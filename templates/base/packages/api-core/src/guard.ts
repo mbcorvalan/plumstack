@@ -12,7 +12,7 @@ export interface GuardOptions {
 
 /** What the guard needs from a request; each adapter fills it in. */
 export interface GuardInput {
-  /** Path and query, e.g. "/api/contacts?q=ada". */
+  /** Path and query, e.g. "/api/things?q=ada". */
   url: string;
   authorization: string | undefined;
   forwardedFor: string | undefined;

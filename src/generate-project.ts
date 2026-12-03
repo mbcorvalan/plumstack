@@ -4,6 +4,7 @@ import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import {
   APPEND_SUFFIX,
+  applyConditionalBlocks,
   DEFAULT_TEMPLATES_DIR,
   fragmentsFor,
   lockfileFor,
@@ -54,7 +55,7 @@ export async function generateProject(options: GenerateOptions): Promise<{ proje
     for (const fragment of fragmentsFor(options)) {
       const fragmentDir = path.join(templatesDir, fragment);
       if (!existsSync(fragmentDir)) throw new Error(`Template fragment not found: ${fragment}`);
-      await copyTemplate(fragmentDir, stagingDir, placeholdersFor(options.projectName, options));
+      await copyTemplate(fragmentDir, stagingDir, (text) => renderText(text, options));
     }
 
     if (!options.withoutLockfile) {
@@ -86,7 +87,7 @@ export class TemplateError extends Error {
 async function copyTemplate(
   sourceDir: string,
   targetDir: string,
-  placeholders: Record<string, string>,
+  render: (text: string) => string,
   projectRoot = targetDir,
 ): Promise<void> {
   await mkdir(targetDir, { recursive: true });
@@ -96,7 +97,7 @@ async function copyTemplate(
     const name = RENAMED_FILES[entry.name] ?? entry.name;
 
     if (entry.isDirectory()) {
-      await copyTemplate(source, path.join(targetDir, name), placeholders, projectRoot);
+      await copyTemplate(source, path.join(targetDir, name), render, projectRoot);
       continue;
     }
     if (!entry.isFile()) continue;
@@ -108,10 +109,7 @@ async function copyTemplate(
       continue;
     }
 
-    let text = content.toString("utf8");
-    for (const [placeholder, value] of Object.entries(placeholders)) {
-      text = text.replaceAll(placeholder, value);
-    }
+    const text = render(content.toString("utf8"));
 
     if (name.endsWith(MERGE_SUFFIX)) {
       const target = path.join(targetDir, name.slice(0, -MERGE_SUFFIX.length));
@@ -127,6 +125,15 @@ async function copyTemplate(
       await writeNew(path.join(targetDir, name), text, projectRoot);
     }
   }
+}
+
+/** Text of a template file for this project: conditional blocks first, then placeholders. */
+function renderText(text: string, options: GenerateOptions): string {
+  let rendered = applyConditionalBlocks(text, options);
+  for (const [placeholder, value] of Object.entries(placeholdersFor(options.projectName, options))) {
+    rendered = rendered.replaceAll(placeholder, value);
+  }
+  return rendered;
 }
 
 const relative = (file: string, root: string) => path.relative(root, file).split(path.sep).join("/");

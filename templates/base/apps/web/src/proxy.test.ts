@@ -52,7 +52,7 @@ describe("password protection (proxy.ts)", () => {
     const covered = (path: string) => matcher.test(path);
 
     expect(covered("/")).toBe(true);
-    expect(covered("/api/contacts")).toBe(true);
+    expect(covered("/api/things")).toBe(true);
     expect(covered("/api/health")).toBe(false);
     expect(covered("/_next/static/chunk.js")).toBe(false);
   });

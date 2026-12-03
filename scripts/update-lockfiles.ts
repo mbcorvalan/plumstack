@@ -4,6 +4,8 @@
  *
  * Each variant has different dependencies (Fastify vs Express, Anthropic SDK or not),
  * so each needs its own lockfile for `pnpm install --frozen-lockfile` to work.
+ * The contacts example adds no dependencies, so `--minimal` projects reuse the same lockfiles
+ * (generated here from the variants with the example, which have every package).
  */
 import { execSync } from "node:child_process";
 import { existsSync } from "node:fs";
@@ -16,7 +18,7 @@ import { allVariants, DEFAULT_TEMPLATES_DIR, fragmentsFor, lockfileFor } from ".
 const workDir = await mkdtemp(path.join(tmpdir(), "plumstack-lockfiles-"));
 
 try {
-  for (const variant of allVariants()) {
+  for (const variant of allVariants().filter((v) => v.includeExample)) {
     const name = lockfileFor(variant);
     const missing = fragmentsFor(variant).filter((f) => !existsSync(path.join(DEFAULT_TEMPLATES_DIR, f)));
     if (missing.length > 0) {

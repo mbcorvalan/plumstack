@@ -3,14 +3,10 @@ import {
   BODY_LIMIT_BYTES,
   clientKeyOf,
   createRequestGuard,
-  handleCreateContact,
-  handleDeleteContact,
   handleHealth,
   handleInvalidBody,
-  handleListContacts,
   handleNotFound,
   handleUnexpectedError,
-  handleUpdateContact,
   isJsonContentType,
   isStreamResult,
   queryString,
@@ -24,7 +20,7 @@ import { featureRoutes } from "./features.js";
 export interface AppOptions {
   /** Database client. Injected so tests can pass one connected to the test database. */
   db: Database;
-  /** Routes of optional features (default: the ones registered in features.ts). */
+  /** Routes besides /api/health (default: the ones registered in features.ts). */
   routes?: Route[];
   /** Requests per minute per client; 0 (the default here) turns it off. server.ts passes RATE_LIMIT_PER_MINUTE. */
   rateLimitPerMinute?: number;
@@ -77,22 +73,6 @@ export function buildApp({ db, routes = featureRoutes, rateLimitPerMinute = 0, i
   // Express 5 forwards rejected promises from async handlers to the error handler below.
   app.get("/api/health", async (_req, res) => {
     send(res, await handleHealth(db));
-  });
-
-  app.get("/api/contacts", async (req, res) => {
-    send(res, await handleListContacts(db, queryString(req.originalUrl)));
-  });
-
-  app.post("/api/contacts", async (req, res) => {
-    send(res, await handleCreateContact(db, rawBodyOf(req.body)));
-  });
-
-  app.patch("/api/contacts/:id", async (req, res) => {
-    send(res, await handleUpdateContact(db, req.params.id, rawBodyOf(req.body)));
-  });
-
-  app.delete("/api/contacts/:id", async (req, res) => {
-    send(res, await handleDeleteContact(db, req.params.id));
   });
 
   for (const route of routes) {

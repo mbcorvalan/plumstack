@@ -13,7 +13,8 @@ import {
   MERGE_SUFFIX,
   PROJECT_NAME_PLACEHOLDER,
   STACK_NAMES,
-  type Stack,
+  variantName,
+  type ProjectOptions,
 } from "../src/templates.ts";
 
 let parentDir: string;
@@ -35,19 +36,32 @@ async function listFiles(dir: string): Promise<string[]> {
     .sort();
 }
 
-const generate = (stack: Stack, projectName = "my-app", includeClaude = false) =>
-  generateProject({ projectName, stack, includeClaude, parentDir });
+const generate = (variant: ProjectOptions, projectName = "my-app") =>
+  generateProject({ ...variant, projectName, parentDir });
 
 const readJson = async (file: string) => JSON.parse(await readFile(file, "utf8"));
 
-describe.each(allVariants())("$stack project, Claude: $includeClaude", ({ stack, includeClaude }) => {
-  const generateVariant = (projectName = "my-app") => generate(stack, projectName, includeClaude);
+describe.each(allVariants().map((variant) => ({ ...variant, name: variantName(variant) })))("$name project", (variant) => {
+  const { stack, includeClaude, includeExample } = variant;
+  const generateVariant = (projectName = "my-app") => generate(variant, projectName);
 
   it("generates the expected files", async () => {
     const { projectDir } = await generateVariant();
 
     // The snapshot is the reviewed list of files each variant must contain.
     expect(await listFiles(projectDir)).toMatchSnapshot();
+  });
+
+  it("has no empty folders", async () => {
+    // A leftover empty folder can break tools: Prisma, for one, fails on a migration folder without migration.sql.
+    const { projectDir } = await generateVariant();
+    const folders = (await readdir(projectDir, { recursive: true, withFileTypes: true })).filter((e) => e.isDirectory());
+    const empty = [];
+    for (const folder of folders) {
+      const dir = path.join(folder.parentPath, folder.name);
+      if ((await readdir(dir)).length === 0) empty.push(path.relative(projectDir, dir));
+    }
+    expect(empty).toEqual([]);
   });
 
   it("replaces every placeholder", async () => {
@@ -101,6 +115,40 @@ describe.each(allVariants())("$stack project, Claude: $includeClaude", ({ stack,
     expect(envExample).toContain("DATABASE_URL=");
   });
 
+  it("includes the contacts example only when chosen", async () => {
+    const { projectDir } = await generateVariant();
+    const files = await listFiles(projectDir);
+    const schema = await readFile(path.join(projectDir, "packages/database/prisma/schema.prisma"), "utf8");
+
+    expect(files.includes("packages/api-core/src/contacts.ts")).toBe(includeExample);
+    expect(files.includes("apps/web/e2e/contacts.spec.ts")).toBe(includeExample);
+    expect(schema.includes("model Contact")).toBe(includeExample);
+    expect(files.some((file) => file.startsWith("packages/database/prisma/migrations/2"))).toBe(includeExample);
+    expect(files.includes("apps/api/src/ai/summary.ts")).toBe(includeExample && includeClaude);
+    // The generic parts are always there.
+    expect(files).toContain("apps/web/src/components/getting-started.tsx");
+    expect(files).toContain("apps/web/e2e/home.spec.ts");
+  });
+
+  it.runIf(!includeExample)("leaves no trace of the example in a minimal project", async () => {
+    const { projectDir } = await generateVariant();
+
+    for (const file of await listFiles(projectDir)) {
+      if (file === "pnpm-lock.yaml") continue;
+      const text = await readFile(path.join(projectDir, file), "utf8");
+      expect(/contact/i.test(text), file).toBe(false);
+    }
+  });
+
+  it("removes every conditional-block marker", async () => {
+    const { projectDir } = await generateVariant();
+
+    for (const file of await listFiles(projectDir)) {
+      const text = await readFile(path.join(projectDir, file), "utf8");
+      expect(/(?:<!--|\/\/) (?:if|end):[\w-]/.test(text), file).toBe(false);
+    }
+  });
+
   it("never mentions the Anthropic key or SDK in web app code", async () => {
     const { projectDir } = await generateVariant();
     // Code that runs in Next.js (and may reach the browser). The E2E setup in apps/web/e2e
@@ -109,7 +157,7 @@ describe.each(allVariants())("$stack project, Claude: $includeClaude", ({ stack,
       (f) => f.startsWith("apps/web/src/") || f === "apps/web/next.config.ts" || f === "apps/web/package.json",
     );
 
-    expect(appCode.length).toBeGreaterThan(5);
+    expect(appCode.length).toBeGreaterThan(4);
     for (const file of appCode) {
       const text = await readFile(path.join(projectDir, file), "utf8");
       expect(/ANTHROPIC|anthropic-ai/.test(text), file).toBe(false);
@@ -188,6 +236,7 @@ describe("fragment merging", () => {
       projectName: "my-app",
       stack: "fastify",
       includeClaude: true,
+      includeExample: false,
       parentDir,
       templatesDir,
       withoutLockfile: true,
@@ -235,7 +284,7 @@ describe("fragment merging", () => {
 
 describe("safe generation", () => {
   it("renames _gitignore files to .gitignore", async () => {
-    const files = await listFiles((await generate("fastify")).projectDir);
+    const files = await listFiles((await generate({ stack: "fastify", includeClaude: false, includeExample: true })).projectDir);
 
     expect(files).toContain(".gitignore");
     expect(files.some((file) => file.endsWith("_gitignore"))).toBe(false);
@@ -246,7 +295,7 @@ describe("safe generation", () => {
     await mkdir(existing);
     await writeFile(path.join(existing, "important.txt"), "keep me");
 
-    await expect(generate("fastify")).rejects.toBeInstanceOf(DestinationExistsError);
+    await expect(generate({ stack: "fastify", includeClaude: false, includeExample: true })).rejects.toBeInstanceOf(DestinationExistsError);
 
     expect(await readdir(existing)).toEqual(["important.txt"]);
     expect(await readFile(path.join(existing, "important.txt"), "utf8")).toBe("keep me");
@@ -256,7 +305,7 @@ describe("safe generation", () => {
   it("leaves an existing file untouched", async () => {
     await writeFile(path.join(parentDir, "my-app"), "a file, not a folder");
 
-    await expect(generate("express")).rejects.toBeInstanceOf(DestinationExistsError);
+    await expect(generate({ stack: "express", includeClaude: false, includeExample: true })).rejects.toBeInstanceOf(DestinationExistsError);
 
     expect(await readFile(path.join(parentDir, "my-app"), "utf8")).toBe("a file, not a folder");
   });
@@ -266,6 +315,7 @@ describe("safe generation", () => {
       projectName: "my-app",
       stack: "fastify",
       includeClaude: false,
+      includeExample: true,
       parentDir,
       beforeCommit: async () => {
         throw new Error("simulated failure (e.g. disk full)");
@@ -281,6 +331,7 @@ describe("safe generation", () => {
       projectName: "my-app",
       stack: "fastify",
       includeClaude: false,
+      includeExample: true,
       parentDir,
       beforeCommit: async () => {
         // Another process creates the destination while we're still writing.
@@ -299,6 +350,7 @@ describe("safe generation", () => {
       projectName: "my-app",
       stack: "fastify",
       includeClaude: false,
+      includeExample: true,
       parentDir,
       templatesDir: path.join(parentDir, "no-templates-here"),
     });

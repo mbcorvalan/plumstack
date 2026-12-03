@@ -20,6 +20,7 @@
     "build": "pnpm clean && tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit",
     "migrate:dev": "prisma migrate dev",
+    "postmigrate:dev": "prisma generate",
     "migrate:deploy": "prisma migrate deploy",
     "studio": "prisma studio"
   },

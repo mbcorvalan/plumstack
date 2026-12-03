@@ -1,0 +1,4 @@
+
+// The contacts example's HTTP contract, against the routes registered in features.ts.
+import { describeContactsContract } from "@app/api-core/testing";
+describeContactsContract("__API_FRAMEWORK__", (db, options) => startTestServer(db, options));

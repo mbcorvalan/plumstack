@@ -1,0 +1,2 @@
+// The contacts example.
+export * from "./contacts.ts";

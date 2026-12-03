@@ -1,6 +1,11 @@
 ## Claude integration
 
+<!-- if:example -->
 This project includes a server-side client for the Claude API in `apps/api/src/ai/` and one feature built on it: **Summary by Claude**, a panel under the contacts that streams a short overview of them (organizations, personal vs. work addresses, likely duplicates). The rest of the app works without a key.
+<!-- end:example -->
+<!-- if:minimal -->
+This project includes a server-side client for the Claude API in `apps/api/src/ai/`, ready for your first feature. The rest of the app works without a key.
+<!-- end:minimal -->
 
 1. Create an API key at https://platform.claude.com/settings/keys.
 2. Put it in `.env` (never in code, never in a `NEXT_PUBLIC_*` variable):
@@ -11,12 +16,15 @@ This project includes a server-side client for the Claude API in `apps/api/src/a
    ```
 
 3. Check the connection with `pnpm ai:check`. It sends one short, fixed prompt with a 20-second timeout and prints the answer, or what to fix. It never prints the key.
+<!-- if:example -->
 4. Restart `pnpm dev`, open http://localhost:3000 and press **Summarize contacts**. The text appears as Claude writes it; **Stop** cancels the request.
+<!-- end:example -->
 
 | Command | What it does |
 | --- | --- |
 | `pnpm ai:check` | One real call to Claude with your key and model (costs a few tokens) |
 
+<!-- if:example -->
 | Route | Result |
 | --- | --- |
 | `POST /api/ai/contacts-summary` | 200 with NDJSON events (`text`, then `done` or `error`) as Claude writes; 503 if Claude isn't configured, 502 if Claude fails, 504 if it doesn't answer in 60 s |
@@ -24,6 +32,10 @@ This project includes a server-side client for the Claude API in `apps/api/src/a
 Each summary sends up to 200 of the newest contacts (name and email) to Anthropic and costs tokens. To limit the cost, the route allows 5 summaries per minute per client and 30 per minute in total (429 beyond that). Before exposing it beyond your machine, set `AUTH_USERNAME` / `AUTH_PASSWORD` and `API_INTERNAL_TOKEN` (see [docs/deploy.md](docs/deploy.md)) and a spend limit in the Claude Console.
 
 Tests never call the real API: `pnpm test` uses a fake client and a local fake Claude server, and `pnpm test:e2e` points the API at `apps/web/e2e/fake-claude.ts` with a fake key.
+<!-- end:example -->
+<!-- if:minimal -->
+Every call costs tokens. Before exposing a Claude feature beyond your machine, give its route a rate limit, set `AUTH_USERNAME` / `AUTH_PASSWORD` and `API_INTERNAL_TOKEN` (see [docs/deploy.md](docs/deploy.md)), and set a spend limit in the Claude Console. Tests must never call the real API: `apps/api/src/ai/claude.test.ts` shows how to use a fake client.
+<!-- end:minimal -->
 
 To build your own feature on top of it, as a **workflow** (fixed steps in code) or an **agent** (Claude calls your tools within a step limit), read [docs/claude.md](docs/claude.md).
 

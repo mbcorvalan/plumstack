@@ -1,9 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { CreateContactInput } from "./contacts.ts";
+import { z } from "zod";
 import { ApiError, toValidationError } from "./errors.ts";
 
+/** A small schema shaped like a real request body, so these tests don't depend on any feature. */
+const SignUpInput = z.object(
+  {
+    name: z.string().trim().min(1, { error: "Name is required" }),
+    email: z.email({ error: "Enter a valid email address" }),
+  },
+  { error: "Request body must be a JSON object with name and email" },
+);
+
 function validationErrorFor(body: unknown): ApiError {
-  const result = CreateContactInput.safeParse(body);
+  const result = SignUpInput.safeParse(body);
   if (result.success) throw new Error("expected validation to fail");
   return toValidationError(result.error);
 }

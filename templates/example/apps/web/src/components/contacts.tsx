@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react";
 import type { Contact } from "@app/contracts";
-import { createContact, deleteContact, fetchContacts, updateContact } from "@/lib/api";
+import { createContact, deleteContact, fetchContacts, updateContact } from "@/lib/contacts";
 
 /** Wait this long after the last keystroke before searching. */
 const SEARCH_DELAY_MS = 300;

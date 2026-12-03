@@ -11,6 +11,8 @@ export const STACK_LABELS: Record<Stack, string> = {
 export interface ProjectOptions {
   stack: Stack;
   includeClaude: boolean;
+  /** The contacts example (and, with Claude, its summary feature). `--minimal` turns it off. */
+  includeExample: boolean;
 }
 
 /** `templates/` next to `src/` (development) or `dist/` (published package). */
@@ -52,17 +54,60 @@ export const RENAMED_FILES: Record<string, string> = {
 };
 
 /** Template fragments to copy, in order (later fragments may add or extend files). */
-export function fragmentsFor({ stack, includeClaude }: ProjectOptions): string[] {
+export function fragmentsFor({ stack, includeClaude, includeExample }: ProjectOptions): string[] {
   const fragments = ["base", `api-${stack}`];
+  if (includeExample) fragments.push("example");
   if (includeClaude) fragments.push("claude");
+  if (includeClaude && includeExample) fragments.push("claude-example");
   return fragments;
 }
 
-/** Each combination has its own lockfile, e.g. `templates/lockfiles/fastify-claude.yaml`. */
-export function lockfileFor({ stack, includeClaude }: ProjectOptions): string {
+/**
+ * Each stack/Claude combination has its own lockfile, e.g. `templates/lockfiles/fastify-claude.yaml`.
+ * The example adds no dependencies, so minimal projects share their variant's lockfile.
+ */
+export function lockfileFor({ stack, includeClaude }: Pick<ProjectOptions, "stack" | "includeClaude">): string {
   return `lockfiles/${stack}${includeClaude ? "-claude" : ""}.yaml`;
 }
 
+/** Short name of a variant, e.g. "fastify-claude" or "express-minimal". */
+export function variantName({ stack, includeClaude, includeExample }: ProjectOptions): string {
+  return [stack, includeClaude && "claude", !includeExample && "minimal"].filter(Boolean).join("-");
+}
+
 export function allVariants(): ProjectOptions[] {
-  return STACKS.flatMap((stack) => [false, true].map((includeClaude) => ({ stack, includeClaude })));
+  return STACKS.flatMap((stack) =>
+    [true, false].flatMap((includeExample) =>
+      [false, true].map((includeClaude) => ({ stack, includeClaude, includeExample })),
+    ),
+  );
+}
+
+/** Matches one conditional block: marker line, content, closing marker line (see applyConditionalBlocks). */
+const CONDITIONAL_BLOCK =
+  /^[ \t]*(?:<!--|\/\/) if:([\w-]+)(?: -->)?[ \t]*\r?\n([\s\S]*?)^[ \t]*(?:<!--|\/\/) end:\1(?: -->)?[ \t]*(?:\r?\n|$)/gm;
+
+/**
+ * Text that only applies to some projects is wrapped in marker lines, in Markdown or code:
+ *
+ *   <!-- if:example -->              // if:example
+ *   ...only with the example...      ...only with the example...
+ *   <!-- end:example -->             // end:example
+ *
+ * Conditions: `example`, `minimal` (no example), `claude`, `no-claude`, `claude-example` (both).
+ * Marker lines are always removed; the text between them is kept only when the condition holds.
+ * Blocks don't nest.
+ */
+export function applyConditionalBlocks(text: string, options: ProjectOptions): string {
+  const conditions: Record<string, boolean> = {
+    example: options.includeExample,
+    minimal: !options.includeExample,
+    claude: options.includeClaude,
+    "no-claude": !options.includeClaude,
+    "claude-example": options.includeClaude && options.includeExample,
+  };
+  return text.replace(CONDITIONAL_BLOCK, (_block, condition: string, content: string) => {
+    if (!(condition in conditions)) throw new Error(`Unknown template condition: ${condition}`);
+    return conditions[condition] ? content : "";
+  });
 }

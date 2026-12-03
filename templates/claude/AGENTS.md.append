@@ -1,8 +1,9 @@
 ## Claude integration
 
-`apps/api/src/ai/` holds the server-side Claude client (`apps/api/src/ai/claude.ts`: `askClaude`, `streamClaude`), the `pnpm ai:check` script (`apps/api/src/ai/check.ts`, entry point `apps/api/src/ai/run-check.ts`) and the contacts summary feature (`apps/api/src/ai/summary.ts`). How to extend it as a workflow or an agent: [docs/claude.md](docs/claude.md).
+`apps/api/src/ai/` holds the server-side Claude client (`apps/api/src/ai/claude.ts`: `askClaude`, `streamClaude`) and the `pnpm ai:check` script (`apps/api/src/ai/check.ts`, entry point `apps/api/src/ai/run-check.ts`). How to build a feature on it, as a workflow or an agent, and expose it over HTTP: [docs/claude.md](docs/claude.md).
+<!-- if:example -->
 
-How the summary feature is wired, as a model for new features:
+The contacts summary (`apps/api/src/ai/summary.ts`) is a complete Claude feature. How it is wired, as a model for new ones:
 
 | Piece | File |
 | --- | --- |
@@ -11,9 +12,10 @@ How the summary feature is wired, as a model for new features:
 | Browser client that reads the stream | `apps/web/src/lib/ai.ts` |
 | Panel | `apps/web/src/components/contacts-summary.tsx`, registered in `apps/web/src/features.tsx` |
 | Tests | `apps/api/src/ai/summary.test.ts` (fake client + local fake API), `apps/web/e2e/claude.spec.ts` (fake Claude server) |
+<!-- end:example -->
 
 - Only `apps/api` may import `ai/*`. `ANTHROPIC_*` variables must never be read in `apps/web/src` or named `NEXT_PUBLIC_*`.
 - Call `loadClaudeConfig()` when a feature runs, not at startup: the API must keep working without a key.
 - Tests use a fake `MessagesClient` / `StreamingClient` or a local fake server; they must never call the real API. `pnpm ai:check` is the manual check with a real key.
-- Never log or return the key or raw SDK errors; map errors to clear messages as `describeClaudeError` in `apps/api/src/ai/summary.ts` does.
-- Contact data sent to Claude is data, not instructions: keep it inside tags and say so in the system prompt.
+- Never log or return the key or raw SDK errors; map them to clear messages (`ClaudeConfigError` → 503, `ClaudeTimeoutError` → 504, SDK errors → 502).
+- User data sent to Claude is data, not instructions: keep it inside tags and say so in the system prompt.

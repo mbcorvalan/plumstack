@@ -1,0 +1,4 @@
+// The contacts example (apps/web/src/components/contacts.tsx).
+// The import is hoisted; the push runs after `featurePanels` exists.
+import { Contacts } from "./components/contacts";
+featurePanels.push(Contacts);

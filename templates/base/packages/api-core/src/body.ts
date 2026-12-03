@@ -5,7 +5,7 @@
  * byte-for-byte the same.
  */
 
-/** Same limit in both frameworks: 100 KB is plenty for a contact. */
+/** Same limit in both frameworks: 100 KB is plenty for JSON requests. */
 export const BODY_LIMIT_BYTES = 100 * 1024;
 
 export type ParsedBody = { ok: true; value: unknown } | { ok: false };

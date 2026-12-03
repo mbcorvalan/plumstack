@@ -9,14 +9,10 @@ import {
   BODY_LIMIT_BYTES,
   clientKeyOf,
   createRequestGuard,
-  handleCreateContact,
-  handleDeleteContact,
   handleHealth,
   handleInvalidBody,
-  handleListContacts,
   handleNotFound,
   handleUnexpectedError,
-  handleUpdateContact,
   isStreamResult,
   queryString,
   STREAM_HEADERS,
@@ -30,7 +26,7 @@ export interface AppOptions {
   /** Database client. Injected so tests can pass one connected to the test database. */
   db: Database;
   logger?: FastifyServerOptions["logger"];
-  /** Routes of optional features (default: the ones registered in features.ts). */
+  /** Routes besides /api/health (default: the ones registered in features.ts). */
   routes?: Route[];
   /** Requests per minute per client; 0 (the default here) turns it off. server.ts passes RATE_LIMIT_PER_MINUTE. */
   rateLimitPerMinute?: number;
@@ -83,41 +79,23 @@ export function buildApp({
 
   app.get("/api/health", async (_request, reply) => send(reply, await handleHealth(db)));
 
-  app.get("/api/contacts", async (request, reply) =>
-    send(reply, await handleListContacts(db, queryString(request.url))),
-  );
-
-  app.post("/api/contacts", async (request, reply) =>
-    send(reply, await handleCreateContact(db, rawBodyOf(request.body))),
-  );
-
-  // Fastify matches "/api/contacts/" with an empty :id, Express doesn't match it at all.
-  // Treat it as an unknown route, as Express does.
   const routeNotFound = (request: FastifyRequest, reply: FastifyReply) =>
     send(reply, handleNotFound(request.method, request.url));
-
-  app.patch<{ Params: { id: string } }>("/api/contacts/:id", async (request, reply) =>
-    request.params.id === ""
-      ? routeNotFound(request, reply)
-      : send(reply, await handleUpdateContact(db, request.params.id, rawBodyOf(request.body))),
-  );
-
-  app.delete<{ Params: { id: string } }>("/api/contacts/:id", async (request, reply) =>
-    request.params.id === ""
-      ? routeNotFound(request, reply)
-      : send(reply, await handleDeleteContact(db, request.params.id)),
-  );
 
   for (const route of routes) {
     app.route({
       method: route.method,
       url: route.path,
       handler: async (request, reply) => {
+        // Fastify matches "/api/things/" with an empty :id, Express doesn't match it at all.
+        // Treat it as an unknown route, as Express does.
+        const params = request.params as Record<string, string>;
+        if (Object.values(params).includes("")) return routeNotFound(request, reply);
         // Closing early (client gone) aborts the route's work, e.g. a Claude call.
         const controller = new AbortController();
         reply.raw.on("close", () => controller.abort());
         const result = await route.handle(db, {
-          params: request.params as Record<string, string>,
+          params,
           query: queryString(request.url),
           rawBody: rawBodyOf(request.body),
           signal: controller.signal,

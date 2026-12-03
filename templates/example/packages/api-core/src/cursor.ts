@@ -21,9 +21,3 @@ export function decodeCursor(cursor: string): PagePosition | undefined {
     return undefined;
   }
 }
-
-/** The query string of a request URL ("/api/contacts?q=ada" → "q=ada"). */
-export function queryString(url: string): string {
-  const start = url.indexOf("?");
-  return start === -1 ? "" : url.slice(start + 1);
-}

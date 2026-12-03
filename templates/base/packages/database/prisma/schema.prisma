@@ -15,16 +15,4 @@ datasource db {
   provider = "postgresql"
 }
 
-model Contact {
-  // UUID v7: random enough to be unguessable, but sortable by creation time.
-  id        String   @id @default(uuid(7)) @db.Uuid
-  name      String   @db.VarChar(100)
-  // Unique constraint enforced by PostgreSQL, so two concurrent requests can't both insert it.
-  // Emails are normalized (trimmed + lowercased) before they reach the database.
-  email     String   @unique @db.VarChar(254)
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-
-  // Supports the stable "newest first" ordering used by listContacts().
-  @@index([createdAt(sort: Desc), id(sort: Desc)])
-  @@map("contacts")
-}
+// Add your models below, then create a migration: pnpm db:migrate:dev --name <change>

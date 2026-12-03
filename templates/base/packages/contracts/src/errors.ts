@@ -5,7 +5,10 @@ export const ApiErrorCode = z.enum([
   "VALIDATION_ERROR", // 400
   "UNAUTHORIZED", // 401 — missing or wrong credentials (see API_INTERNAL_TOKEN)
   "NOT_FOUND", // 404
-  "EMAIL_TAKEN", // 409
+  "CONFLICT", // 409 — the request clashes with existing data (e.g. a value that must be unique)
+  // if:example
+  "EMAIL_TAKEN", // 409 — the contacts example: another contact has this email
+  // end:example
   "RATE_LIMITED", // 429 — too many requests; see the Retry-After header
   "INTERNAL_ERROR", // 500
   "API_UNAVAILABLE", // 502 — returned by the Next.js proxy when the API can't be reached

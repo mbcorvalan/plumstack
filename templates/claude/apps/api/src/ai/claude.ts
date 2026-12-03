@@ -3,7 +3,7 @@
  * never reaches the browser, and it is never put in a NEXT_PUBLIC_* variable.
  *
  * Configuration is read when a function runs, not when the API starts, so the
- * rest of the app (contacts, health) works with an empty ANTHROPIC_API_KEY.
+ * rest of the app works with an empty ANTHROPIC_API_KEY.
  */
 import Anthropic from "@anthropic-ai/sdk";
 

@@ -42,7 +42,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
-        variant: [fastify, fastify-claude, express, express-claude]
+        variant: [fastify, fastify-claude, express, express-claude, fastify-minimal, fastify-claude-minimal, express-minimal, express-claude-minimal]
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6

@@ -1,0 +1,4 @@
+// The contacts example: GET/POST /api/contacts, PATCH/DELETE /api/contacts/:id
+// (packages/api-core/src/contacts.ts). The import is hoisted; the push runs after `featureRoutes` exists.
+import { contactRoutes } from "@app/api-core";
+featureRoutes.push(...contactRoutes);

@@ -1,8 +1,8 @@
 import type { ComponentType } from "react";
 
 /**
- * Panels added by optional features, shown on the home page below the contacts.
- * A feature registers its panel below this list (the generator appends it when the
- * feature is chosen); add your own the same way: `featurePanels.push(MyPanel)`.
+ * Panels shown on the home page, in order. While this list is empty the page shows
+ * "Your app starts here". Add yours here: `featurePanels.push(MyPanel)`.
+ * Generated features register theirs below this list the same way.
  */
 export const featurePanels: ComponentType[] = [];

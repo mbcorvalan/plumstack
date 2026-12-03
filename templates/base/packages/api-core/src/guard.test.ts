@@ -4,7 +4,7 @@ import { clientKeyOf, RateLimiter } from "./rate-limit.ts";
 
 const TOKEN = "t".repeat(32);
 const request = (overrides: Partial<Parameters<ReturnType<typeof createRequestGuard>>[0]> = {}) => ({
-  url: "/api/contacts",
+  url: "/api/things",
   authorization: undefined,
   forwardedFor: undefined,
   remoteAddress: "127.0.0.1",

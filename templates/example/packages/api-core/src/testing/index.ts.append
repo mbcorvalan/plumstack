@@ -1,0 +1,2 @@
+// The contacts example.
+export { describeContactsContract } from "./contacts.ts";

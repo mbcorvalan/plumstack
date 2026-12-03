@@ -1,0 +1,9 @@
+// The contacts example.
+export {
+  contactRoutes,
+  handleCreateContact,
+  handleDeleteContact,
+  handleListContacts,
+  handleUpdateContact,
+} from "./contacts.ts";
+export { decodeCursor, encodeCursor } from "./cursor.ts";

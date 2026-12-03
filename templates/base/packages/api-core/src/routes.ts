@@ -41,3 +41,9 @@ export function isStreamResult(result: HttpResult<unknown> | StreamResult): resu
  * middleware (e.g. in `next start`) from buffering the chunks.
  */
 export const STREAM_HEADERS = { "cache-control": "no-cache, no-transform" } as const;
+
+/** The query string of a request URL ("/api/things?q=ada" → "q=ada"), passed to routes as `query`. */
+export function queryString(url: string): string {
+  const start = url.indexOf("?");
+  return start === -1 ? "" : url.slice(start + 1);
+}

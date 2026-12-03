@@ -5,15 +5,11 @@ test.beforeEach(() => {
   resetTestDatabase();
 });
 
-test("shows connection status and an empty list", async ({ page }) => {
+test("shows an empty list instead of the getting-started card", async ({ page }) => {
   await page.goto("/");
 
-  await expect(page.getByRole("heading", { level: 1, name: "Contacts" })).toBeVisible();
-  const status = page.getByTestId("connection-status");
-  await expect(status).toContainText("API");
-  await expect(status).toContainText("PostgreSQL");
-  await expect(status.getByText("Connected")).toHaveCount(2);
   await expect(page.getByText("No contacts yet")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Your app starts here" })).toHaveCount(0);
 });
 
 test("creates a contact that is still there after reloading", async ({ page }) => {

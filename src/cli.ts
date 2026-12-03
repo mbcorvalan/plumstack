@@ -20,7 +20,7 @@ const { version } = JSON.parse(readFileSync(new URL("../package.json", import.me
 };
 
 /** Values `--yes` uses for anything not given as an argument. */
-const DEFAULTS ={ projectName: "my-app", stack: "fastify" as Stack, includeClaude: false };
+const DEFAULTS = { projectName: "my-app", stack: "fastify" as Stack, includeClaude: false, includeExample: true };
 
 const HELP = `
 Usage: create-plumstack [project-name] [options]
@@ -30,7 +30,8 @@ Generates a full-stack app: Next.js + PostgreSQL + a Node.js API.
 Options:
   --stack <fastify|express>   API framework
   --claude / --no-claude      Include the optional Claude integration
-  -y, --yes                   Use defaults for anything not given (${DEFAULTS.projectName}, ${DEFAULTS.stack}, no Claude)
+  --minimal                   Start without the contacts example (an empty app to build on)
+  -y, --yes                   Use defaults for anything not given (${DEFAULTS.projectName}, ${DEFAULTS.stack}, no Claude, with the example)
   --install                   Create .env and run "${INSTALL_COMMAND}"
   --git                       Create a git repository with a first commit
   -h, --help                  Show this help
@@ -40,6 +41,7 @@ Examples:
   pnpm create plumstack my-app
   pnpm create plumstack my-app --stack express --no-claude
   pnpm create plumstack my-app --yes --install --git
+  pnpm create plumstack my-app --stack fastify --claude --minimal
 `;
 
 /** Thrown for problems the user can fix: printed without a stack trace. */
@@ -52,6 +54,7 @@ async function main(): Promise<void> {
     options: {
       stack: { type: "string" },
       claude: { type: "boolean" },
+      minimal: { type: "boolean" },
       yes: { type: "boolean", short: "y" },
       install: { type: "boolean" },
       git: { type: "boolean" },
@@ -112,12 +115,25 @@ async function main(): Promise<void> {
     includeClaude = await ask(p.confirm({ message: "Include the Claude integration?", initialValue: false }));
   }
 
-  // 4. Generate.
+  // 4. Example: --minimal, else the default (--yes, or no terminal to ask in), else prompt.
+  let includeExample: boolean;
+  if (values.minimal !== undefined) includeExample = !values.minimal;
+  else if (!interactive) includeExample = DEFAULTS.includeExample;
+  else {
+    includeExample = await ask(
+      p.confirm({
+        message: "Include the contacts example? (a complete feature to learn from; No = an empty app)",
+        initialValue: DEFAULTS.includeExample,
+      }),
+    );
+  }
+
+  // 5. Generate.
   const spinner = p.spinner();
   spinner.start(`Creating ${projectName}`);
   let projectDir: string;
   try {
-    ({ projectDir } = await generateProject({ projectName, stack, includeClaude, parentDir }));
+    ({ projectDir } = await generateProject({ projectName, stack, includeClaude, includeExample, parentDir }));
   } catch (error) {
     spinner.error("Nothing was created.");
     if (error instanceof DestinationExistsError) throw new UserError(error.message);
@@ -125,7 +141,7 @@ async function main(): Promise<void> {
   }
   spinner.stop(`Project created in ./${projectName}`);
 
-  // 5. Optional steps. The project already exists, so a failure here is reported, not undone.
+  // 6. Optional steps. The project already exists, so a failure here is reported, not undone.
   let failed = false;
   let installed = false;
   try {
@@ -153,7 +169,7 @@ async function main(): Promise<void> {
     p.log.error(`The project was created, but a setup step failed: ${(error as Error).message}`);
   }
 
-  // 6. Next steps (plain text, readable without colors).
+  // 7. Next steps (plain text, readable without colors).
   p.note(
     [
       `cd ${projectName}`,
@@ -169,7 +185,9 @@ async function main(): Promise<void> {
     ].join("\n"),
     "Next steps",
   );
-  p.outro(`Stack: ${STACK_LABELS[stack]} · Claude: ${includeClaude ? "yes" : "no"}`);
+  p.outro(
+    `Stack: ${STACK_LABELS[stack]} · Claude: ${includeClaude ? "yes" : "no"} · Example: ${includeExample ? "contacts" : "none (--minimal)"}`,
+  );
   if (failed) process.exitCode = 1;
 }
 

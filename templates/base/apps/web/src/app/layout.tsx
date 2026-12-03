@@ -13,8 +13,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Contacts",
-  description: "Full-stack demo: Next.js, a Node.js API and PostgreSQL",
+  title: "__PROJECT_NAME__",
+  description: "Next.js, __API_FRAMEWORK__ and PostgreSQL",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
