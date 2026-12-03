@@ -1,6 +1,6 @@
 # __PROJECT_NAME__
 
-A full-stack starter: **Next.js** web app, **__API_FRAMEWORK__** API and **PostgreSQL**, in a pnpm monorepo, with tests, Docker and a deploy guide.
+A full-stack starter: **Next.js** web app, **__API_FRAMEWORK__** API and **PostgreSQL**, in a pnpm monorepo, with tests, CI, Docker and a deploy guide.
 <!-- if:example -->
 It comes with a complete example feature (contacts) to learn the patterns from; replace it with your own.
 <!-- end:example -->
@@ -15,6 +15,7 @@ Generated with [create-plumstack](https://www.npmjs.com/package/create-plumstack
 - [Commands](#commands)
 - [Environment variables](#environment-variables)
 - [Project structure](#project-structure)
+- [Continuous integration](#continuous-integration)
 - [Extending the project](#extending-the-project)
 - [Troubleshooting](#troubleshooting)
 
@@ -129,6 +130,7 @@ packages/
   api-core/       Route handlers, body parsing, config, protection and the shared HTTP test suite
   contracts/      Zod schemas and types shared by the web app and the API
   database/       Prisma schema, migrations and data operations
+.github/          CI: checks and E2E on every push and pull request (GitHub Actions)
 docker/           PostgreSQL init script (creates the app_test database)
 docs/deploy.md    How to run it in production
 compose.yaml      Local PostgreSQL
@@ -137,6 +139,16 @@ Dockerfile        Images for the API, the web app and migrations
 ```
 
 Request path: browser → Next.js (`/api/*`, same origin) → API → `@app/api-core` (validation with Zod) → `@app/database` (Prisma) → PostgreSQL.
+
+## Continuous integration
+
+`.github/workflows/ci.yml` runs on GitHub Actions for every push to `main` (or `master`) and every pull request:
+
+1. Starts PostgreSQL with `pnpm db:up`, using the example values from `.env.example`.
+2. Installs dependencies and applies the migrations.
+3. Runs `pnpm check` (typecheck, lint, tests, build) and `pnpm test:e2e`.
+
+It needs no secrets. If an E2E test fails, the run page has a `playwright-traces` artifact: download it and open it with `pnpm --filter @app/web exec playwright show-trace <file.zip>`. On a private repository, Actions minutes count against your plan.
 
 ## Deploying
 

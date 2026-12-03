@@ -59,6 +59,8 @@ pnpm test:e2e      # Playwright: real browser, web + API + database
 
 `pnpm check` runs the first four in order. `pnpm test` and `pnpm test:e2e` need the database (`pnpm db:up`).
 
+CI (`.github/workflows/ci.yml`) runs `pnpm check` and `pnpm test:e2e` on every push to `main` and every pull request. Keep it green, and if you add a step that needs a service or a variable, add it to the workflow too.
+
 <!-- if:example -->
 ## Example: add a field end to end
 
