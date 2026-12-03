@@ -3,13 +3,15 @@
  *
  * For each variant: pack the CLI → generate a project from the tarball with --install (.env + frozen install) →
  * start PostgreSQL → migrate → `pnpm check` → start the app and use it over HTTP
- * (health, create contact, duplicate, invalid) → Playwright E2E → `pnpm ai:check` without a key.
+ * (health, create contact, duplicate, invalid) → Playwright E2E → `pnpm ai:check` without a key
+ * → optionally the Docker images (`pnpm prod:up`) with the same HTTP checks.
  *
  * Options:
  *   --variant <name>   fastify, fastify-claude, express or express-claude (repeatable; default: all)
  *   --external-db      PostgreSQL is already running with the .env.example credentials
  *                      (CI on Windows, where Linux containers aren't available); skips db:up/down
  *   --skip-e2e         Skip Playwright
+ *   --docker           Also build the production images and run them with compose.prod.yaml
  *   --keep             Keep the generated projects (and their database) for inspection
  */
 import { spawn, spawnSync, type SpawnSyncOptions } from "node:child_process";
@@ -26,6 +28,7 @@ const REPO_ROOT = fileURLToPath(new URL("..", import.meta.url));
 // Ports that don't clash with `pnpm dev` (3000/4000) or the E2E servers (3200/4200).
 const SMOKE_WEB_PORT = 3100;
 const SMOKE_API_PORT = 4100;
+const DOCKER_WEB_PORT = 3150;
 
 const variantName = (variant: ProjectOptions) => path.basename(lockfileFor(variant), ".yaml");
 
@@ -34,6 +37,7 @@ const { values } = parseArgs({
     variant: { type: "string", multiple: true },
     "external-db": { type: "boolean", default: false },
     "skip-e2e": { type: "boolean", default: false },
+    docker: { type: "boolean", default: false },
     keep: { type: "boolean", default: false },
   },
 });
@@ -106,6 +110,7 @@ async function verifyVariant(variant: ProjectOptions, name: string, tarball: str
     }
 
     if (variant.includeClaude) await checkAiCheckWithoutKey(projectDir, env);
+    if (values.docker) await dockerTest(projectDir, env);
   } finally {
     if (!values["external-db"] && !values.keep) {
       spawnSync("pnpm db:down --volumes", { cwd: projectDir, shell: true, stdio: "inherit" });
@@ -132,25 +137,49 @@ async function smokeTest(projectDir: string, env: NodeJS.ProcessEnv): Promise<vo
   try {
     const base = `http://127.0.0.1:${SMOKE_WEB_PORT}/api`;
     await waitFor(`${base}/health`, 90_000);
-
-    const email = `smoke-${Date.now()}@example.com`;
-    const post = (body: unknown) =>
-      fetch(`${base}/contacts`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(body),
-      });
-
-    expectStatus("create contact", (await post({ name: "Smoke Test", email })).status, 201);
-    expectStatus("duplicate email", (await post({ name: "Smoke Test", email })).status, 409);
-    expectStatus("invalid input", (await post({ name: "", email: "nope" })).status, 400);
-
-    const list = (await (await fetch(`${base}/contacts`)).json()) as { contacts: { email: string }[] };
-    if (!list.contacts.some((contact) => contact.email === email)) throw new Error("Created contact is not listed");
-    console.log("  ✔ health, create (201), duplicate (409), invalid (400), list");
+    await exerciseApi(base);
   } finally {
     stopTree(server.pid);
   }
+}
+
+/** Builds the production images and runs the whole stack like `pnpm prod:up` does. */
+async function dockerTest(projectDir: string, env: NodeJS.ProcessEnv): Promise<void> {
+  const dockerEnv = { ...env, WEB_PORT: String(DOCKER_WEB_PORT) };
+  try {
+    // --wait returns once postgres, api and web pass their health checks (and migrate exited 0).
+    run("pnpm prod:up", projectDir, { env: dockerEnv });
+    await exerciseApi(`http://127.0.0.1:${DOCKER_WEB_PORT}/api`);
+  } finally {
+    spawnSync("docker compose --file compose.prod.yaml down --volumes --rmi local", {
+      cwd: projectDir,
+      shell: true,
+      stdio: "inherit",
+      env: dockerEnv,
+    });
+  }
+}
+
+/** Health, create, duplicate, invalid input and list, through the web app's /api proxy. */
+async function exerciseApi(base: string): Promise<void> {
+  const health = await fetch(`${base}/health`);
+  expectStatus("health", health.status, 200);
+
+  const email = `smoke-${Date.now()}@example.com`;
+  const post = (body: unknown) =>
+    fetch(`${base}/contacts`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+
+  expectStatus("create contact", (await post({ name: "Smoke Test", email })).status, 201);
+  expectStatus("duplicate email", (await post({ name: "Smoke Test", email })).status, 409);
+  expectStatus("invalid input", (await post({ name: "", email: "nope" })).status, 400);
+
+  const list = (await (await fetch(`${base}/contacts`)).json()) as { contacts: { email: string }[] };
+  if (!list.contacts.some((contact) => contact.email === email)) throw new Error("Created contact is not listed");
+  console.log("  ✔ health, create (201), duplicate (409), invalid (400), list");
 }
 
 async function waitFor(url: string, timeoutMs: number): Promise<void> {

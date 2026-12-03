@@ -23,6 +23,12 @@ async function forward(request: Request, context: RouteContext<"/api/[...path]">
   const headers = new Headers({ accept: "application/json" });
   const contentType = request.headers.get("content-type");
   if (contentType) headers.set("content-type", contentType);
+  // Who the client is, for the API's per-client rate limit (Next.js fills it from the connection).
+  const forwardedFor = request.headers.get("x-forwarded-for");
+  if (forwardedFor) headers.set("x-forwarded-for", forwardedFor);
+  // Optional shared secret, so the API answers only this proxy (see docs/deploy.md).
+  const apiToken = process.env.API_INTERNAL_TOKEN?.trim();
+  if (apiToken) headers.set("authorization", `Bearer ${apiToken}`);
 
   const hasBody = request.method !== "GET" && request.method !== "HEAD";
 

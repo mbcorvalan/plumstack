@@ -4,7 +4,12 @@ import { loadConfig } from "@app/api-core";
 
 const config = loadConfig();
 const db = createDatabase(config.DATABASE_URL);
-const app = buildApp({ db, logger: true });
+const app = buildApp({
+  db,
+  logger: true,
+  rateLimitPerMinute: config.RATE_LIMIT_PER_MINUTE,
+  internalToken: config.API_INTERNAL_TOKEN,
+});
 
 // Release database connections when the server closes.
 app.addHook("onClose", async () => {

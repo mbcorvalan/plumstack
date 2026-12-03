@@ -15,7 +15,7 @@ Rules that keep it safe:
 
 - **Server only.** Import `ai/*` from `apps/api` code only. Never read the key in `apps/web`, and never name a variable `NEXT_PUBLIC_ANTHROPIC_*`: Next.js would ship it to the browser.
 - **Read config on use.** Call `loadClaudeConfig()` inside the function that needs Claude, so the rest of the API keeps working without a key.
-- **Protect any endpoint that calls Claude.** Each request spends from your account: require authentication and add a rate limit before exposing one.
+- **Protect any endpoint that calls Claude.** Each request spends from your account. The app-wide password and internal token ([deploy.md](deploy.md)) cover every route; also give the route its own, stricter limit, as `contactsSummaryRoute` does with two `RateLimiter`s from `@app/api-core` (per client and global).
 - **Test with fakes.** Pass a fake `MessagesClient` (see `claude.test.ts`); keep real calls for a manual `pnpm ai:check`.
 
 ## Choosing a model

@@ -143,7 +143,7 @@ describe.each(allVariants())("$stack project, Claude: $includeClaude", ({ stack,
 
   it("documents only files that exist", async () => {
     const { projectDir } = await generateVariant();
-    const docs = ["README.md", "AGENTS.md", "CLAUDE.md", ...(includeClaude ? ["docs/claude.md"] : [])];
+    const docs = ["README.md", "AGENTS.md", "CLAUDE.md", "docs/deploy.md", ...(includeClaude ? ["docs/claude.md"] : [])];
     const missing: string[] = [];
 
     for (const doc of docs) {
@@ -152,8 +152,8 @@ describe.each(allVariants())("$stack project, Claude: $includeClaude", ({ stack,
       const paths = [...prose.matchAll(/`([\w[\]-][\w.[\]-]*(?:\/[\w.[\]-]+)+\/?|[\w-]+\.(?:md|ts|json|yaml))`/g)].map(
         ([, match]) => match!.replace(/\/$/, ""),
       );
-      // Links to other docs: [text](AGENTS.md)
-      const links = [...prose.matchAll(/\]\(([\w./-]+)\)/g)].map(([, link]) => link!);
+      // Links to other docs, relative to the document: [text](AGENTS.md), [text](deploy.md)
+      const links = [...prose.matchAll(/\]\(([\w./-]+)\)/g)].map(([, link]) => path.join(path.dirname(doc), link!));
 
       missing.push(...[...paths, ...links].filter((file) => !existsSync(path.join(projectDir, file))).map((f) => `${doc}: ${f}`));
     }

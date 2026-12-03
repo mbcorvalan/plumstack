@@ -56,9 +56,9 @@ jobs:
       - name: Install browser dependencies
         if: runner.os == 'Linux'
         run: npx --yes playwright@1.65.2 install-deps chromium
-      - name: Verify (Docker PostgreSQL)
+      - name: Verify (Docker PostgreSQL and production images)
         if: runner.os == 'Linux'
-        run: pnpm verify --variant ${{ matrix.variant }}
+        run: pnpm verify --variant ${{ matrix.variant }} --docker
 
       # Windows runners can't run Linux containers: use the preinstalled PostgreSQL
       # with the same credentials as .env.example.

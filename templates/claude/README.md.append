@@ -21,7 +21,7 @@ This project includes a server-side client for the Claude API in `apps/api/src/a
 | --- | --- |
 | `POST /api/ai/contacts-summary` | 200 with NDJSON events (`text`, then `done` or `error`) as Claude writes; 503 if Claude isn't configured, 502 if Claude fails, 504 if it doesn't answer in 60 s |
 
-Each summary sends up to 200 of the newest contacts (name and email) to Anthropic and costs tokens. Before exposing it beyond your machine, add authentication and a rate limit.
+Each summary sends up to 200 of the newest contacts (name and email) to Anthropic and costs tokens. To limit the cost, the route allows 5 summaries per minute per client and 30 per minute in total (429 beyond that). Before exposing it beyond your machine, set `AUTH_USERNAME` / `AUTH_PASSWORD` and `API_INTERNAL_TOKEN` (see [docs/deploy.md](docs/deploy.md)) and a spend limit in the Claude Console.
 
 Tests never call the real API: `pnpm test` uses a fake client and a local fake Claude server, and `pnpm test:e2e` points the API at `apps/web/e2e/fake-claude.ts` with a fake key.
 

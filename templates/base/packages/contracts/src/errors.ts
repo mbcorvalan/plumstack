@@ -3,8 +3,10 @@ import { z } from "zod";
 /** Machine-readable error codes. Both APIs (Fastify and Express) must use the same ones. */
 export const ApiErrorCode = z.enum([
   "VALIDATION_ERROR", // 400
+  "UNAUTHORIZED", // 401 — missing or wrong credentials (see API_INTERNAL_TOKEN)
   "NOT_FOUND", // 404
   "EMAIL_TAKEN", // 409
+  "RATE_LIMITED", // 429 — too many requests; see the Retry-After header
   "INTERNAL_ERROR", // 500
   "API_UNAVAILABLE", // 502 — returned by the Next.js proxy when the API can't be reached
   "UPSTREAM_ERROR", // 502 — an external service (e.g. Claude) failed

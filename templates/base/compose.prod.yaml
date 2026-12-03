@@ -1,0 +1,77 @@
+# Production-like stack: PostgreSQL, migrations, API and web, all in containers.
+#   pnpm prod:up     build the images and start everything (waits until healthy)
+#   pnpm prod:down   stop it (the database volume is kept)
+# Values come from `.env`. Before a real deployment, read docs/deploy.md.
+# Separate project name, so it never touches the development database from compose.yaml.
+name: __PROJECT_NAME__-prod
+
+services:
+  postgres:
+    image: postgres:18.7-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-app}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-app}
+    # No published port: only the other containers can reach the database.
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+      start_period: 5s
+
+  # Runs `prisma migrate deploy` once; the API starts only if it succeeds.
+  migrate:
+    build:
+      context: .
+      target: migrate
+    restart: "no"
+    environment:
+      DATABASE_URL: &database-url postgresql://${POSTGRES_USER:-app}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-app}?schema=public
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  api:
+    build:
+      context: .
+      target: api
+    restart: unless-stopped
+    # Every variable from .env (optional features read theirs from it), with the ones below winning.
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DATABASE_URL: *database-url
+      API_HOST: 0.0.0.0
+      API_PORT: 4000
+      API_INTERNAL_TOKEN: ${API_INTERNAL_TOKEN:-}
+      TEST_DATABASE_URL: ""
+    # No published port: only the web container talks to the API.
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  web:
+    build:
+      context: .
+      target: web
+    restart: unless-stopped
+    # Only what the web server needs; API secrets stay in the api container.
+    environment:
+      API_INTERNAL_URL: http://api:4000
+      API_INTERNAL_TOKEN: ${API_INTERNAL_TOKEN:-}
+      AUTH_USERNAME: ${AUTH_USERNAME:-}
+      AUTH_PASSWORD: ${AUTH_PASSWORD:-}
+    ports:
+      # Bound to 127.0.0.1: put an HTTPS reverse proxy in front of it (docs/deploy.md).
+      - "127.0.0.1:${WEB_PORT:-3000}:3000"
+    depends_on:
+      api:
+        condition: service_healthy
+
+volumes:
+  postgres-data:

@@ -1,3 +1,4 @@
+import { Readable } from "node:stream";
 import Fastify, {
   type FastifyInstance,
   type FastifyReply,
@@ -6,6 +7,8 @@ import Fastify, {
 } from "fastify";
 import {
   BODY_LIMIT_BYTES,
+  clientKeyOf,
+  createRequestGuard,
   handleCreateContact,
   handleDeleteContact,
   handleHealth,
@@ -21,7 +24,6 @@ import {
   type Route,
 } from "@app/api-core";
 import type { Database } from "@app/database";
-import { Readable } from "node:stream";
 import { featureRoutes } from "./features.js";
 
 export interface AppOptions {
@@ -30,6 +32,10 @@ export interface AppOptions {
   logger?: FastifyServerOptions["logger"];
   /** Routes of optional features (default: the ones registered in features.ts). */
   routes?: Route[];
+  /** Requests per minute per client; 0 (the default here) turns it off. server.ts passes RATE_LIMIT_PER_MINUTE. */
+  rateLimitPerMinute?: number;
+  /** When set, requests must carry Authorization: Bearer <token> (API_INTERNAL_TOKEN). */
+  internalToken?: string;
 }
 
 /**
@@ -37,7 +43,13 @@ export interface AppOptions {
  * All behavior (validation, status codes, bodies) lives in api-core, so this
  * file and the Express one stay thin and identical in behavior.
  */
-export function buildApp({ db, logger = false, routes = featureRoutes }: AppOptions): FastifyInstance {
+export function buildApp({
+  db,
+  logger = false,
+  routes = featureRoutes,
+  rateLimitPerMinute = 0,
+  internalToken,
+}: AppOptions): FastifyInstance {
   const app = Fastify({ logger, bodyLimit: BODY_LIMIT_BYTES });
 
   // Hand JSON bodies to api-core as raw text; ignore bodies of any other type.
@@ -49,9 +61,25 @@ export function buildApp({ db, logger = false, routes = featureRoutes }: AppOpti
     done(null, undefined);
   });
 
-  const send = <T>(reply: FastifyReply, result: HttpResult<T>) =>
-    result.body === null ? reply.code(result.status).send() : reply.code(result.status).send(result.body);
+  const send = <T>(reply: FastifyReply, result: HttpResult<T>) => {
+    reply.code(result.status).headers(result.headers ?? {});
+    return result.body === null ? reply.send() : reply.send(result.body);
+  };
   const rawBodyOf = (body: unknown) => (typeof body === "string" ? body : undefined);
+  const forwardedFor = (request: FastifyRequest) => [request.headers["x-forwarded-for"] ?? []].flat().join(",") || undefined;
+  const clientKey = (request: FastifyRequest) => clientKeyOf(forwardedFor(request), request.socket.remoteAddress);
+
+  // Rate limit and API token, before any route (see api-core guard.ts).
+  const guard = createRequestGuard({ rateLimitPerMinute, internalToken });
+  app.addHook("onRequest", async (request, reply) => {
+    const blocked = guard({
+      url: request.url,
+      authorization: request.headers.authorization,
+      forwardedFor: forwardedFor(request),
+      remoteAddress: request.socket.remoteAddress,
+    });
+    if (blocked) return send(reply, blocked);
+  });
 
   app.get("/api/health", async (_request, reply) => send(reply, await handleHealth(db)));
 
@@ -93,6 +121,7 @@ export function buildApp({ db, logger = false, routes = featureRoutes }: AppOpti
           query: queryString(request.url),
           rawBody: rawBodyOf(request.body),
           signal: controller.signal,
+          clientKey: clientKey(request),
         });
         if (!isStreamResult(result)) return send(reply, result);
         return reply

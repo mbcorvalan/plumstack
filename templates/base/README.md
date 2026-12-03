@@ -57,6 +57,8 @@ curl -X DELETE http://localhost:3000/api/contacts/<id>
 | `PATCH /api/contacts/:id` | 200 with the updated contact (send `name` and/or `email`), 400 for invalid input, 404 for an unknown id, 409 if the email belongs to another contact |
 | `DELETE /api/contacts/:id` | 204 with no body, 404 for an unknown id |
 
+Any route except `/api/health` can also answer 429 (too many requests, with a `retry-after` header) and, when `API_INTERNAL_TOKEN` is set, 401 to requests that don't come through the web app. Errors always have the shape `{ "error": { "code", "message", "fields"? } }`.
+
 ## Commands
 
 Run them from the project root.
@@ -75,6 +77,7 @@ Run them from the project root.
 | `pnpm db:migrate` | Apply pending migrations |
 | `pnpm db:migrate:dev` | Create a migration after editing `schema.prisma` |
 | `pnpm db:studio` | Browse the data in Prisma Studio |
+| `pnpm prod:up` / `pnpm prod:down` | Build the Docker images and run database, migrations, API and web like in production (web on http://localhost:3000) / stop them |
 
 Before the first `pnpm test:e2e`, install the browser once: `pnpm --filter @app/web exec playwright install chromium`.
 
@@ -90,6 +93,10 @@ All of them live in `.env` at the project root (ignored by Git). The API, Next.j
 | `TEST_DATABASE_URL` | `.../app_test` | Tests (never your dev data) |
 | `API_HOST` / `API_PORT` | `127.0.0.1` / `4000` | API server |
 | `API_INTERNAL_URL` | `http://127.0.0.1:4000` | Next.js server, to forward `/api/*` (never sent to the browser) |
+| `RATE_LIMIT_PER_MINUTE` | `120` | API: requests per minute per client, `0` = off |
+| `API_INTERNAL_TOKEN` | empty | API and Next.js: shared secret (32+ characters) so the API only answers the web app |
+| `AUTH_USERNAME` / `AUTH_PASSWORD` | empty | Next.js: when both are set, the whole app asks for this user and password (HTTP Basic auth) |
+| `WEB_PORT` | `3000` | `pnpm prod:up` only: port of the web app on `127.0.0.1` |
 
 If you change `POSTGRES_PORT` or the credentials, update `DATABASE_URL` and `TEST_DATABASE_URL` to match.
 
@@ -104,10 +111,17 @@ packages/
   contracts/      Zod schemas and types shared by the web app and the API
   database/       Prisma schema, migrations and contact operations
 docker/           PostgreSQL init script (creates the app_test database)
+docs/deploy.md    How to run it in production
 compose.yaml      Local PostgreSQL
+compose.prod.yaml Production-like stack (pnpm prod:up)
+Dockerfile        Images for the API, the web app and migrations
 ```
 
 Request path: browser → Next.js (`/api/*`, same origin) → API → `@app/api-core` (validation with Zod) → `@app/database` (Prisma) → PostgreSQL.
+
+## Deploying
+
+`pnpm prod:up` runs the whole app in containers on your machine. [docs/deploy.md](docs/deploy.md) covers a real deployment: images, environment variables, migrations, health checks, HTTPS and protection (password, internal token, rate limit).
 
 ## Extending the project
 

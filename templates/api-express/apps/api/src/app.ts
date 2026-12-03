@@ -1,6 +1,8 @@
-import express, { type ErrorRequestHandler, type Express, type Response } from "express";
+import express, { type ErrorRequestHandler, type Express, type Request, type Response } from "express";
 import {
   BODY_LIMIT_BYTES,
+  clientKeyOf,
+  createRequestGuard,
   handleCreateContact,
   handleDeleteContact,
   handleHealth,
@@ -24,6 +26,10 @@ export interface AppOptions {
   db: Database;
   /** Routes of optional features (default: the ones registered in features.ts). */
   routes?: Route[];
+  /** Requests per minute per client; 0 (the default here) turns it off. server.ts passes RATE_LIMIT_PER_MINUTE. */
+  rateLimitPerMinute?: number;
+  /** When set, requests must carry Authorization: Bearer <token> (API_INTERNAL_TOKEN). */
+  internalToken?: string;
 }
 
 /**
@@ -31,13 +37,34 @@ export interface AppOptions {
  * All behavior (validation, status codes, bodies) lives in api-core, so this
  * file and the Fastify one stay thin and identical in behavior.
  */
-export function buildApp({ db, routes = featureRoutes }: AppOptions): Express {
+export function buildApp({ db, routes = featureRoutes, rateLimitPerMinute = 0, internalToken }: AppOptions): Express {
   const app = express();
 
   // Match Fastify's routing: "/API/health" and "/api/health/" are different routes.
   app.set("case sensitive routing", true);
   app.set("strict routing", true);
   app.disable("x-powered-by"); // don't advertise the framework
+
+  const send = <T>(res: Response, result: HttpResult<T>) => {
+    res.status(result.status).set(result.headers ?? {});
+    return result.body === null ? res.end() : res.json(result.body);
+  };
+  const rawBodyOf = (body: unknown) => (typeof body === "string" ? body : undefined);
+  const forwardedFor = (req: Request) => [req.headers["x-forwarded-for"] ?? []].flat().join(",") || undefined;
+  const clientKey = (req: Request) => clientKeyOf(forwardedFor(req), req.socket.remoteAddress);
+
+  // Rate limit and API token, before any route or body parsing (see api-core guard.ts).
+  const guard = createRequestGuard({ rateLimitPerMinute, internalToken });
+  app.use((req, res, next) => {
+    const blocked = guard({
+      url: req.originalUrl,
+      authorization: req.headers.authorization,
+      forwardedFor: forwardedFor(req),
+      remoteAddress: req.socket.remoteAddress,
+    });
+    if (blocked) send(res, blocked);
+    else next();
+  });
 
   // Hand JSON bodies to api-core as raw text; bodies of any other type are ignored.
   app.use(
@@ -46,10 +73,6 @@ export function buildApp({ db, routes = featureRoutes }: AppOptions): Express {
       limit: BODY_LIMIT_BYTES,
     }),
   );
-
-  const send = <T>(res: Response, result: HttpResult<T>) =>
-    result.body === null ? res.status(result.status).end() : res.status(result.status).json(result.body);
-  const rawBodyOf = (body: unknown) => (typeof body === "string" ? body : undefined);
 
   // Express 5 forwards rejected promises from async handlers to the error handler below.
   app.get("/api/health", async (_req, res) => {
@@ -83,6 +106,7 @@ export function buildApp({ db, routes = featureRoutes }: AppOptions): Express {
         query: queryString(req.originalUrl),
         rawBody: rawBodyOf(req.body),
         signal: controller.signal,
+        clientKey: clientKey(req),
       });
       if (!isStreamResult(result)) {
         send(res, result);

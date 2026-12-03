@@ -21,6 +21,8 @@ export interface RouteRequest {
   rawBody: string | undefined;
   /** Aborted when the client disconnects, so long work (e.g. a Claude call) can stop. */
   signal: AbortSignal;
+  /** Who is calling, for per-client limits (see `clientKeyOf`). */
+  clientKey: string;
 }
 
 /** A response sent in chunks as they are produced (e.g. text streamed from Claude). */

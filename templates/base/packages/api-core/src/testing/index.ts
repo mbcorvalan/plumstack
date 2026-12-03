@@ -10,8 +10,14 @@ export interface RunningServer {
   close(): Promise<void>;
 }
 
+/** Options every adapter's `buildApp` accepts (off by default, so other tests aren't limited). */
+export interface ServerOptions {
+  rateLimitPerMinute?: number;
+  internalToken?: string;
+}
+
 /** Each API (Fastify, Express) provides one of these. */
-export type StartServer = (db: Database) => Promise<RunningServer>;
+export type StartServer = (db: Database, options?: ServerOptions) => Promise<RunningServer>;
 
 /**
  * The HTTP contract every API implementation must honor.
@@ -376,6 +382,69 @@ export function describeApiContract(apiName: string, startServer: StartServer): 
         expect(await response.json()).toEqual({
           error: { code: "NOT_FOUND", message: `Route ${method} ${path} not found` },
         });
+      });
+    });
+
+    describe("rate limiting", () => {
+      let limited: RunningServer;
+
+      beforeAll(async () => {
+        limited = await startServer(db, { rateLimitPerMinute: 3 });
+      });
+
+      afterAll(async () => {
+        await limited.close();
+      });
+
+      const get = (path: string, forwardedFor?: string) =>
+        fetch(`${limited.baseUrl}${path}`, { headers: forwardedFor ? { "x-forwarded-for": forwardedFor } : {} });
+
+      it("answers 429 with Retry-After after the limit, per client, but never limits /api/health", async () => {
+        const client = "203.0.113.1";
+        const statuses = [];
+        for (let i = 0; i < 4; i++) statuses.push((await get("/api/contacts", client)).status);
+
+        expect(statuses).toEqual([200, 200, 200, 429]);
+        const blocked = await get("/api/contacts", client);
+        expect(Number(blocked.headers.get("retry-after"))).toBeGreaterThan(0);
+        expect(ApiError.parse(await blocked.json()).error.code).toBe("RATE_LIMITED");
+
+        expect((await get("/api/contacts", "203.0.113.2")).status).toBe(200); // another client
+        expect((await get("/api/health", client)).status).toBe(200);
+      });
+    });
+
+    describe("internal API token", () => {
+      const token = "test-token-".padEnd(40, "x");
+      let locked: RunningServer;
+
+      beforeAll(async () => {
+        locked = await startServer(db, { internalToken: token });
+      });
+
+      afterAll(async () => {
+        await locked.close();
+      });
+
+      it.each([
+        { label: "no token", headers: {} },
+        { label: "a wrong token", headers: { authorization: "Bearer wrong" } },
+      ])("answers 401 with $label", async ({ headers }) => {
+        const response = await fetch(`${locked.baseUrl}/api/contacts`, { headers });
+
+        expect(response.status).toBe(401);
+        expect(await response.json()).toEqual({
+          error: { code: "UNAUTHORIZED", message: "Missing or invalid API token" },
+        });
+      });
+
+      it("answers normally with the right token, and /api/health needs none", async () => {
+        const authorized = await fetch(`${locked.baseUrl}/api/contacts`, {
+          headers: { authorization: `Bearer ${token}` },
+        });
+
+        expect(authorized.status).toBe(200);
+        expect((await fetch(`${locked.baseUrl}/api/health`)).status).toBe(200);
       });
     });
 

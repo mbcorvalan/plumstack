@@ -32,6 +32,8 @@ export interface HttpResult<Body> {
   status: number;
   /** `null` means "no body" (204). */
   body: Body;
+  /** Extra response headers, e.g. Retry-After on 429. */
+  headers?: Record<string, string>;
 }
 
 /** GET /api/health */

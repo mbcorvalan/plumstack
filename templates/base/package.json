@@ -22,7 +22,9 @@
     "db:logs": "docker compose logs --follow postgres",
     "db:migrate": "pnpm --filter @app/database migrate:deploy",
     "db:migrate:dev": "pnpm --filter @app/database migrate:dev",
-    "db:studio": "pnpm --filter @app/database studio"
+    "db:studio": "pnpm --filter @app/database studio",
+    "prod:up": "docker compose --file compose.prod.yaml up --build --detach --wait",
+    "prod:down": "docker compose --file compose.prod.yaml down"
   },
   "devDependencies": {
     "@types/node": "24.19.4",

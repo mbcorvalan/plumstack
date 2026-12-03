@@ -4,7 +4,11 @@ import { buildApp } from "./app.js";
 
 const config = loadConfig();
 const db = createDatabase(config.DATABASE_URL);
-const app = buildApp({ db });
+const app = buildApp({
+  db,
+  rateLimitPerMinute: config.RATE_LIMIT_PER_MINUTE,
+  internalToken: config.API_INTERNAL_TOKEN,
+});
 
 const server = app.listen(config.API_PORT, config.API_HOST, (error?: Error) => {
   if (error) {

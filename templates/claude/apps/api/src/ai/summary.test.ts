@@ -7,7 +7,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vites
 import { startFakeClaudeApi, type FakeClaudeApi } from "../test/fake-claude-api.js";
 import { startTestServer } from "../test/server.js";
 import type { ClaudeEventStream, StreamingClient } from "./claude.js";
-import { contactsSummaryRoute, SUMMARY_PATH, SUMMARY_SYSTEM_PROMPT } from "./summary.js";
+import { contactsSummaryRoute, SUMMARY_LIMITS, SUMMARY_PATH, SUMMARY_SYSTEM_PROMPT } from "./summary.js";
 
 // No test here calls the real Anthropic API: clients are fakes or point at a local server.
 const db = createTestDatabase();
@@ -66,8 +66,8 @@ function fakeClient(options: FakeOptions = {}) {
 }
 
 /** Calls the route like an adapter would and reads the whole response. */
-async function call(route: Route, signal = new AbortController().signal) {
-  const result = await route.handle(db, { params: {}, query: "", rawBody: undefined, signal });
+async function call(route: Route, signal = new AbortController().signal, clientKey = "203.0.113.1") {
+  const result = await route.handle(db, { params: {}, query: "", rawBody: undefined, signal, clientKey });
   if (!isStreamResult(result)) return { status: result.status, body: result.body, events: [] as SummaryEvent[] };
 
   let text = "";
@@ -96,6 +96,10 @@ describe("contacts summary route", () => {
       message: "Claude is not configured. Add ANTHROPIC_API_KEY to .env and restart the API.",
     });
     expect(createClient).not.toHaveBeenCalled();
+  });
+
+  it(`allows ${SUMMARY_LIMITS.perClientPerMinute} summaries per client per minute by default`, () => {
+    expect(SUMMARY_LIMITS).toEqual({ perClientPerMinute: 5, globalPerMinute: 30 });
   });
 
   it("doesn't call Claude when there are no contacts", async () => {
@@ -195,6 +199,20 @@ describe("contacts summary route", () => {
     const { events } = await call(summary);
 
     expect(events.at(-1)).toEqual({ type: "error", message });
+  });
+
+  it("limits each client, then everyone together, before calling Claude", async () => {
+    const { route: summary, calls } = route({}, { limits: { perClientPerMinute: 2, globalPerMinute: 3 } });
+    const signal = new AbortController().signal;
+
+    const statuses = [];
+    for (const client of ["a", "a", "a", "b", "c"]) statuses.push((await call(summary, signal, client)).status);
+
+    // a: 2 allowed then 429 (without using the global budget); b: allowed (3rd overall); c: global cap.
+    expect(statuses).toEqual([200, 200, 429, 200, 429]);
+    const blocked = await call(summary, signal, "a");
+    expect(ApiError.parse(blocked.body).error.code).toBe("RATE_LIMITED");
+    expect(calls).toHaveLength(0); // no contacts, so Claude was never called anyway
   });
 
   it("cancels the Claude request when the client goes away", async () => {

@@ -72,7 +72,8 @@ export function createE2EConfig(apiPackage: string) {
         command: `pnpm --filter "@app/web^..." build && pnpm --filter @app/web exec next build && pnpm --filter @app/web exec next start --port ${E2E_WEB_PORT}`,
         cwd: root,
         url: `http://localhost:${E2E_WEB_PORT}`,
-        env: { API_INTERNAL_URL: `http://127.0.0.1:${E2E_API_PORT}` },
+        // Password protection off even if .env turns it on (proxy.ts has its own tests).
+        env: { API_INTERNAL_URL: `http://127.0.0.1:${E2E_API_PORT}`, AUTH_USERNAME: "", AUTH_PASSWORD: "" },
         reuseExistingServer: false,
         timeout: 180_000,
       },

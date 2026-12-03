@@ -25,6 +25,7 @@ Key rules:
 - **Errors have one shape:** `{ "error": { "code", "message", "fields"? } }` with codes from `ApiErrorCode` in contracts.
 - **The browser only talks to Next.js** (same origin). Server-only settings (database URL, API URL, any secret) never go in `NEXT_PUBLIC_*` variables.
 - **Self-contained features plug in through two registries:** routes in `apps/api/src/features.ts` (a framework-free `Route` from `packages/api-core/src/routes.ts`, mounted by both adapters, streaming supported) and panels in `apps/web/src/features.tsx`. E2E-only API settings go in `apps/web/e2e/servers.ts`.
+- **Protection is framework-free too:** `createRequestGuard` in `packages/api-core/src/guard.ts` applies the rate limit and the optional internal token before any route (`/api/health` is always open); both adapters call it first. The optional password for the whole app is `apps/web/src/proxy.ts`. Production images and settings: `Dockerfile`, `compose.prod.yaml`, [docs/deploy.md](docs/deploy.md).
 - **The database enforces invariants** (unique email). Code translates constraint errors (Prisma `P2002` → `DuplicateEmailError` → HTTP 409) instead of checking first.
 
 ## Conventions
