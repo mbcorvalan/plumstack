@@ -4,6 +4,12 @@ All notable changes to `create-plumstack`. The format follows [Keep a Changelog]
 
 Projects that were already generated don't change when Plumstack does: each entry says what new projects get.
 
+## [0.2.0] - 2026-12-04
+
+### Added
+
+- Generated projects include `.github/dependabot.yml`: weekly pull requests for npm dependencies (minor and patch grouped), GitHub Actions and the PostgreSQL image, each waiting 7 days after a release. The README explains how to handle them.
+
 ## [0.1.0] - 2026-12-03
 
 First public release.
@@ -19,4 +25,5 @@ First public release.
 - A GitHub Actions workflow, a Dev Container for VS Code and GitHub Codespaces, and `AGENTS.md` / `CLAUDE.md` for coding assistants.
 - Production setup: a multi-stage Dockerfile (the API bundled into one file), `compose.prod.yaml`, security headers, request ids in logs, rate limiting, an optional app password and internal API token, and a deploy guide.
 
+[0.2.0]: https://github.com/mbcorvalan/plumstack/releases/tag/v0.2.0
 [0.1.0]: https://github.com/mbcorvalan/plumstack/releases/tag/v0.1.0
