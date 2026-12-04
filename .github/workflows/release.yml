@@ -64,12 +64,10 @@ jobs:
 
       # Trusted publishing needs npm 11.5.1 or later; Node.js 24 ships npm 11.
       - run: npm --version
-      # `prepack` builds dist/ first. With a trusted publisher configured on npmjs.com this
-      # uses OIDC; NPM_TOKEN is only for the very first publish, before the package exists.
+      # `prepack` builds dist/ first. No token: npm trusts this workflow (trusted publisher on
+      # npmjs.com: mbcorvalan/plumstack, release.yml, environment npm) through OIDC.
       - name: Publish
         run: npm publish --access public --provenance
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
 
       - name: Create the GitHub release
         env:
