@@ -28,7 +28,7 @@
     "new:feature": "node scripts/new-feature.ts"
   },
   "devDependencies": {
-    "@types/node": "24.19.4",
+    "@types/node": "26.6.11",
     "typescript": "5.9.3",
     "vitest": "5.1.2"
   }
