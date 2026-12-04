@@ -145,7 +145,7 @@ The `templates/` folder holds what gets generated:
 - `example/` adds the contacts feature.
 - `claude/` and `claude-example/` add the Claude integration.
 
-If you change a template's dependencies, refresh the pinned lockfiles with `pnpm lockfiles`.
+[CONTRIBUTING.md](CONTRIBUTING.md) explains how the templates are combined, how to change their dependencies, how Dependabot updates are handled and how releases are published.
 
 ## License
 

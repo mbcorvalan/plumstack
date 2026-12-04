@@ -1,0 +1,44 @@
+# Dependabot opens weekly pull requests that update dependencies, and CI tests each one
+# (.github/workflows/ci.yml). Merge them when CI is green; see "Keeping dependencies up to
+# date" in README.md. Delete this file to turn it off.
+version: 2
+updates:
+  # Every package.json in the pnpm workspace, and pnpm-lock.yaml.
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    # Wait a week before adopting a new release: a compromised version is usually caught by then.
+    cooldown:
+      default-days: 7
+    groups:
+      # Minor and patch updates together, in one pull request.
+      minor-and-patch:
+        update-types: [minor, patch]
+      # Each major update gets its own pull request: they can need code changes.
+
+  # The actions in .github/workflows.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ["*"]
+
+  # The PostgreSQL image in compose.yaml and compose.prod.yaml. A new major version can't
+  # read the old data files (it needs pg_upgrade or a dump and restore), so only minor and patch.
+  - package-ecosystem: docker-compose
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    ignore:
+      - dependency-name: postgres
+        update-types: ["version-update:semver-major"]

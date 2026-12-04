@@ -1,0 +1,62 @@
+# Dependabot opens weekly pull requests with dependency updates; CI tests each one.
+# What to do with them: CONTRIBUTING.md, "Dependency updates".
+version: 2
+updates:
+  # The generator's own tools (root package.json and pnpm-lock.yaml).
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    # Wait a week before adopting a new release: a compromised version is usually caught by then.
+    cooldown:
+      default-days: 7
+    groups:
+      generator:
+        patterns: ["*"]
+
+  # What generated projects install. Template lockfiles live in templates/lockfiles/, where
+  # Dependabot can't update them: CI fails until someone runs `pnpm lockfiles` on the branch.
+  - package-ecosystem: npm
+    directories:
+      - /templates/base
+      - /templates/base/apps/*
+      - /templates/base/packages/*
+      - /templates/api-fastify/apps/api
+      - /templates/api-express/apps/api
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    groups:
+      # One pull request per dependency, changing it in every template that uses it.
+      templates:
+        group-by: dependency-name
+        patterns: ["*"]
+
+  # Actions in the generator's workflows. A test makes the generated project's workflow
+  # (templates/base/.github/workflows) use the same pinned versions.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ["*"]
+
+  # The PostgreSQL image in the generated compose files. A new major version can't read
+  # the old data files, so only minor and patch updates.
+  - package-ecosystem: docker-compose
+    directory: /templates/base
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    ignore:
+      - dependency-name: postgres
+        update-types: ["version-update:semver-major"]

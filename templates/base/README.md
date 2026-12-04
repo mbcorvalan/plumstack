@@ -167,6 +167,12 @@ Request path: browser → Next.js (`/api/*`, same origin) → API → `@app/api-
 
 It needs no secrets. If an E2E test fails, the run page has a `playwright-traces` artifact: download it and open it with `pnpm --filter @app/web exec playwright show-trace <file.zip>`. On a private repository, Actions minutes count against your plan.
 
+### Keeping dependencies up to date
+
+`.github/dependabot.yml` asks GitHub's Dependabot for weekly pull requests: minor and patch npm updates grouped in one, each major update on its own, plus the GitHub Actions and the PostgreSQL image. New releases wait 7 days before they are proposed, so a broken or compromised version is usually caught first. CI tests every pull request: merge when it's green. A major update may need code changes; its release notes are linked in the pull request.
+
+Dependabot runs once the repository is on GitHub (Settings → Code security turns on its security alerts too). The Node.js version is not updated for you: when you move to a new one, change `.nvmrc`, `engines` in `package.json`, `NODE_IMAGE` in the `Dockerfile` and the image in `.devcontainer/devcontainer.json` together.
+
 ## Deploying
 
 `pnpm prod:up` runs the whole app in containers on your machine. [docs/deploy.md](docs/deploy.md) covers a real deployment: images, environment variables, migrations, health checks, HTTPS and protection (password, internal token, rate limit).

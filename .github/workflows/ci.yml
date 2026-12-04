@@ -37,6 +37,27 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm build
+      # The package exactly as npm would get it, to try a pull request with
+      # `npm exec --package=<path to .tgz> -- create-plumstack my-app`.
+      - name: Pack
+        if: runner.os == 'Linux'
+        run: pnpm pack --pack-destination packed
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: runner.os == 'Linux'
+        with:
+          name: create-plumstack-package
+          path: packed/*.tgz
+          retention-days: 7
+      # The lockfiles generated projects install from must match the template package.json
+      # files. Dependency pull requests change only the latter (see CONTRIBUTING.md).
+      - name: Template lockfiles are up to date
+        if: runner.os == 'Linux'
+        run: |
+          pnpm lockfiles
+          if ! git diff --exit-code --stat templates/lockfiles; then
+            echo "::error::templates/lockfiles is out of date. Run 'pnpm lockfiles' and commit the result."
+            exit 1
+          fi
 
   # Generates each variant from the packed package and runs it for real:
   # install, migrations, typecheck/lint/tests/build, HTTP smoke test, Playwright E2E.
