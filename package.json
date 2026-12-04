@@ -1,6 +1,6 @@
 {
   "name": "create-plumstack",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Generate a full-stack app with Next.js, PostgreSQL and your preferred Node.js API (Fastify or Express)",
   "license": "MIT",
   "author": "mbcorvalan (https://github.com/mbcorvalan)",

@@ -4,6 +4,13 @@ All notable changes to `create-plumstack`. The format follows [Keep a Changelog]
 
 Projects that were already generated don't change when Plumstack does: each entry says what new projects get.
 
+## [0.2.1] - 2026-12-04
+
+### Added
+
+- The CLI warns when Docker isn't installed and points to the alternatives.
+- The generated README has a "Without Docker" section: how to use a PostgreSQL server you already have (the user, its `CREATEDB` permission and both databases).
+
 ## [0.2.0] - 2026-12-04
 
 ### Added
@@ -25,5 +32,6 @@ First public release.
 - A GitHub Actions workflow, a Dev Container for VS Code and GitHub Codespaces, and `AGENTS.md` / `CLAUDE.md` for coding assistants.
 - Production setup: a multi-stage Dockerfile (the API bundled into one file), `compose.prod.yaml`, security headers, request ids in logs, rate limiting, an optional app password and internal API token, and a deploy guide.
 
+[0.2.1]: https://github.com/mbcorvalan/plumstack/releases/tag/v0.2.1
 [0.2.0]: https://github.com/mbcorvalan/plumstack/releases/tag/v0.2.0
 [0.1.0]: https://github.com/mbcorvalan/plumstack/releases/tag/v0.1.0

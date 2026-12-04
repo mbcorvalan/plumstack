@@ -11,6 +11,7 @@ import {
   INSTALL_COMMAND,
   nodeVersionWarning,
   PNPM_MISSING,
+  DOCKER_MISSING,
 } from "./post-setup.ts";
 import { STACK_LABELS, STACKS, type Stack } from "./templates.ts";
 import { checkDestination, validateProjectName } from "./validate-name.ts";
@@ -164,6 +165,8 @@ async function main(): Promise<void> {
     } else if (!findExecutable("pnpm")) {
       p.log.warn(PNPM_MISSING);
     }
+    // Only a warning: the project works with any PostgreSQL, and Codespaces brings its own Docker.
+    if (!findExecutable("docker")) p.log.warn(DOCKER_MISSING);
   } catch (error) {
     failed = true;
     p.log.error(`The project was created, but a setup step failed: ${(error as Error).message}`);

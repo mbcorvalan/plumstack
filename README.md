@@ -17,7 +17,7 @@
 
 ## Quick start
 
-You need **Node.js 24**, **pnpm 10** and **Docker** (for PostgreSQL).
+You need **Node.js 24**, **pnpm 10** and **Docker** (for PostgreSQL). No Docker? Any PostgreSQL server works (the generated README explains how), or open the project in GitHub Codespaces.
 
 ```bash
 pnpm create plumstack my-app

@@ -174,6 +174,14 @@ describe("create-plumstack CLI", () => {
       expect(output).toContain("pnpm was not found");
     });
 
+    it("points to the alternatives when Docker is missing, and still succeeds", () => {
+      const { code, output } = runWithEnv(envWithoutPath(), "my-app", "--yes");
+
+      expect(code).toBe(0);
+      expect(output).toContain("Docker was not found");
+      expect(output).toContain("Without Docker");
+    });
+
     it.skipIf(!hasGit)("creates a git repository with one commit and nothing ignored in it", () => {
       const identity = { GIT_AUTHOR_NAME: "Test", GIT_AUTHOR_EMAIL: "test@example.com", GIT_COMMITTER_NAME: "Test", GIT_COMMITTER_EMAIL: "test@example.com" };
 

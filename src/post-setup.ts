@@ -66,6 +66,9 @@ export function nodeVersionWarning(version: string = process.versions.node): str
 export const PNPM_MISSING =
   "pnpm was not found. Enable it with `corepack enable pnpm` (or `npm install --global pnpm@10`).";
 
+export const DOCKER_MISSING =
+  "Docker was not found. `pnpm db:up` uses it to start PostgreSQL. Install Docker Desktop, use a PostgreSQL you already have (\"Without Docker\" in README.md), or open the project in GitHub Codespaces.";
+
 /** Copies `.env.example` to `.env` (never overwriting) and installs dependencies from the lockfile. */
 export async function installDependencies(
   projectDir: string,

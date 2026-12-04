@@ -11,6 +11,7 @@ Generated with [create-plumstack](https://www.npmjs.com/package/create-plumstack
 
 - [Requirements](#requirements)
 - [Quick start](#quick-start)
+- [Without Docker](#without-docker)
 - [Dev Container and Codespaces](#dev-container-and-codespaces)
 - [Try it](#try-it)
 - [Commands](#commands)
@@ -26,7 +27,7 @@ Generated with [create-plumstack](https://www.npmjs.com/package/create-plumstack
 | --- | --- | --- |
 | Node.js | 24 (see `.nvmrc`) | `node --version` |
 | pnpm | 10 (pinned in `package.json`, enable with `corepack enable pnpm`) | `pnpm --version` |
-| Docker | Docker Desktop or Docker Engine with Compose v2 | `docker compose version` |
+| Docker | Docker Desktop or Docker Engine with Compose v2, for PostgreSQL. No Docker? See [Without Docker](#without-docker) | `docker compose version` |
 
 ## Quick start
 
@@ -37,6 +38,22 @@ pnpm db:up                         # start PostgreSQL and wait until it's health
 pnpm db:migrate                    # apply the migrations
 pnpm dev                           # web on http://localhost:3000, API on http://127.0.0.1:4000
 ```
+
+## Without Docker
+
+Docker only runs PostgreSQL here (and the production images in `pnpm prod:up`). If you can't or don't want to install it, use any PostgreSQL server instead: one installed on your computer ([postgresql.org/download](https://www.postgresql.org/download/); the project is tested with version 18), or a hosted one. Or skip local setup altogether with [GitHub Codespaces](#dev-container-and-codespaces).
+
+1. As an administrator of that server (e.g. `psql -U postgres`), create the user and the two databases, one for development and one for the tests:
+
+   ```sql
+   CREATE ROLE app LOGIN CREATEDB PASSWORD 'app';
+   CREATE DATABASE app OWNER app;
+   CREATE DATABASE app_test OWNER app;
+   ```
+
+   `CREATEDB` is needed by `pnpm db:migrate:dev`: Prisma creates a temporary "shadow" database to compare migrations. Use a stronger password outside your own computer.
+2. These values match `.env.example`. If yours differ (another password, port or host), change `DATABASE_URL` and `TEST_DATABASE_URL` in `.env`.
+3. Follow the [Quick start](#quick-start) without `pnpm db:up`: `pnpm db:migrate`, then `pnpm dev`. Everything else works the same, including `pnpm test` and `pnpm test:e2e`.
 
 ## Dev Container and Codespaces
 
